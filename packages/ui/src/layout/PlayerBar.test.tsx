@@ -1,3 +1,5 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 import type {
 	ExternalTrack,
 	ListenTogetherRoom,
@@ -7,7 +9,8 @@ import {
 	act,
 	cleanup,
 	fireEvent,
-	render,
+	type RenderOptions,
+	render as renderUi,
 	screen,
 	waitFor,
 	within,
@@ -144,6 +147,17 @@ const api: PlaybackApi = {
 		tracks: [],
 	})),
 };
+
+/** The Player Bar reads Playlists through the host's query cache. */
+function render(ui: ReactElement, options?: RenderOptions) {
+	const client = new QueryClient();
+	return renderUi(ui, {
+		wrapper: ({ children }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+		...options,
+	});
+}
 
 function PlaybackStarter() {
 	const playback = usePlayback();
@@ -1255,10 +1269,11 @@ describe("PlayerBar", () => {
 		expect(api.removePlaylistTrack).toHaveBeenCalledWith("favorites", track.id);
 		expect(onPlaylistMutated).toHaveBeenCalled();
 
+		const addToFavorites = await screen.findByRole("menuitem", {
+			name: "Add to Favorites",
+		});
 		await act(async () => {
-			fireEvent.click(
-				screen.getByRole("menuitem", { name: "Add to Favorites" }),
-			);
+			fireEvent.click(addToFavorites);
 		});
 
 		expect(api.addPlaylistTrack).toHaveBeenCalledWith("favorites", track.id);

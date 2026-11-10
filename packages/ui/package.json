@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./guest-access": "./src/layout/guest-access.ts",
     "./layout": "./src/layout/index.ts",
+    "./playback/playlist-query-keys": "./src/playback/playlist-query-keys.ts",
     "./playback/testing": "./src/playback/testing/index.ts",
     "./widgets": "./src/widgets/index.ts"
   },
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@repo/tsconfig": "workspace:*",
+    "@tanstack/react-query": "5.104.3",
     "@tanstack/react-router": "1.170.32",
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.2.0",
@@ -39,6 +41,7 @@
     "vite-plus": "catalog:"
   },
   "peerDependencies": {
+    "@tanstack/react-query": "^5.0.0",
     "@tanstack/react-router": "^1.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

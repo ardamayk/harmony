@@ -1,4 +1,10 @@
-import type { Playlist, RadioStation, Track } from "@repo/api-client";
+import type {
+	Playlist,
+	PlaylistDetail,
+	RadioStation,
+	Track,
+} from "@repo/api-client";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	Check,
@@ -32,6 +38,7 @@ import { cn } from "../lib/utils";
 import { useRoomPlayback } from "../listen-together/RoomPlaybackContext";
 import { NowPlayingAnnouncer } from "../playback/NowPlayingAnnouncer";
 import { usePlayback, usePlaylistLibrary } from "../playback/PlaybackProvider";
+import { playlistQueryKeys } from "../playback/playlist-query-keys";
 import { createFallbackPlaybackTelemetry } from "../playback/telemetry";
 import {
 	buildTrackDetailRows,
@@ -68,6 +75,8 @@ import { usePhoneShell } from "./use-phone-shell";
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2] as const;
 const SLEEP_TIMER_MINUTES = [15, 30, 60] as const;
+
+const NO_PLAYLISTS: Playlist[] = [];
 
 const RECENT_PLAYLISTS_KEY = "navidrome-recent-playlists";
 const RECENT_PLAYLIST_LIMIT = 2;
@@ -172,11 +181,6 @@ export function PlayerBar({
 	);
 	const [helpOpen, setHelpOpen] = useState(false);
 	const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
-	const [playlists, setPlaylists] = useState<Playlist[]>([]);
-	const [playlistsLoaded, setPlaylistsLoaded] = useState(false);
-	const [memberPlaylistIds, setMemberPlaylistIds] = useState<Set<string>>(
-		() => new Set(),
-	);
 	const [playlistQuery, setPlaylistQuery] = useState("");
 	const [createPlaylistOpen, setCreatePlaylistOpen] = useState(false);
 	const [newPlaylistName, setNewPlaylistName] = useState("");
@@ -351,29 +355,6 @@ export function PlayerBar({
 		};
 	}, [actionsOpen, updateMenuPosition]);
 
-	/** Ids of the playlists that contain the Track. */
-	const fetchPlaylistMembership = useCallback(
-		async (items: Playlist[], trackId: string) => {
-			const details = await Promise.all(
-				items.map((playlist) => getPlaylist(playlist.id)),
-			);
-			return new Set(
-				details
-					.filter((detail) =>
-						detail.tracks.some((entry) => entry.id === trackId),
-					)
-					.map((detail) => detail.id),
-			);
-		},
-		[getPlaylist],
-	);
-	/** Shows playlist names as soon as they load, then their membership. */
-	const loadPlaylists = async (trackId: string) => {
-		const { items } = await listPlaylists();
-		setPlaylists(items);
-		setMemberPlaylistIds(await fetchPlaylistMembership(items, trackId));
-		setPlaylistsLoaded(true);
-	};
 	const currentTrackId = currentTrack ? currentTrack.id : null;
 
 	// Closing the actions menu (or losing the Track) resets the playlist submenu.
@@ -387,36 +368,34 @@ export function PlayerBar({
 			setPlaylistQuery("");
 			setCreatePlaylistOpen(false);
 			setNewPlaylistName("");
-			setPlaylistsLoaded(false);
 		}
 	}
 
-	useEffect(() => {
-		if (!isActionsMenuActive || !currentTrackId || hidePlaylists) {
-			return undefined;
-		}
-		let cancelled = false;
-		void listPlaylists().then(({ items }) => {
-			if (cancelled) return undefined;
-			setPlaylists(items);
-			return fetchPlaylistMembership(items, currentTrackId).then(
-				(memberIds) => {
-					if (cancelled) return;
-					setMemberPlaylistIds(memberIds);
-					setPlaylistsLoaded(true);
-				},
-			);
-		});
-		return () => {
-			cancelled = true;
-		};
-	}, [
-		isActionsMenuActive,
-		currentTrackId,
-		hidePlaylists,
-		listPlaylists,
-		fetchPlaylistMembership,
-	]);
+	// The shared query cache keeps this menu in step with the other
+	// Playlist menus and pages.
+	const queryClient = useQueryClient();
+	const playlistsEnabled =
+		isActionsMenuActive && Boolean(currentTrackId) && !hidePlaylists;
+	const playlistList = useQuery({
+		queryKey: playlistQueryKeys.list,
+		queryFn: listPlaylists,
+		enabled: playlistsEnabled,
+	});
+	const playlists = playlistList.data?.items ?? NO_PLAYLISTS;
+	const playlistDetails = useQueries({
+		queries: playlists.map((playlist) => ({
+			queryKey: playlistQueryKeys.detail(playlist.id),
+			queryFn: () => getPlaylist(playlist.id),
+			enabled: playlistsEnabled,
+		})),
+	});
+	const memberPlaylistIds = new Set(
+		playlistDetails.flatMap(({ data }) =>
+			data?.tracks.some((entry) => entry.id === currentTrackId)
+				? [data.id]
+				: [],
+		),
+	);
 
 	useEffect(() => {
 		return () => {
@@ -608,7 +587,6 @@ export function PlayerBar({
 			playlistSubmenuCloseTimerRef.current = null;
 		}
 		setPlaylistSubmenuOpen(true);
-		if (!playlistsLoaded && currentTrackId) void loadPlaylists(currentTrackId);
 	};
 
 	const closePlaylistSubmenu = () => {
@@ -684,42 +662,34 @@ export function PlayerBar({
 		onPlaylistMutated?.();
 	};
 
-	const refreshPlaylists = async () => {
-		if (currentTrackId) {
-			await loadPlaylists(currentTrackId);
-		} else {
-			setPlaylists((await listPlaylists()).items);
-		}
+	/** Stores the Playlist a mutation answered with, then refreshes the list. */
+	const settlePlaylistMutation = async (detail: PlaylistDetail) => {
+		queryClient.setQueryData(playlistQueryKeys.detail(detail.id), detail);
+		await queryClient.invalidateQueries({ queryKey: playlistQueryKeys.list });
 		notifyPlaylistMutated();
 	};
 
 	const handleTogglePlaylist = async (playlistId: string) => {
 		if (!currentTrack) return;
 		if (memberPlaylistIds.has(playlistId)) {
-			await removePlaylistTrack(playlistId, currentTrack.id);
-			setMemberPlaylistIds((current) => {
-				const next = new Set(current);
-				next.delete(playlistId);
-				return next;
-			});
+			await settlePlaylistMutation(
+				await removePlaylistTrack(playlistId, currentTrack.id),
+			);
 		} else {
-			await addPlaylistTrack(playlistId, currentTrack.id);
-			setMemberPlaylistIds((current) => new Set(current).add(playlistId));
+			const detail = await addPlaylistTrack(playlistId, currentTrack.id);
 			touchRecentPlaylist(playlistId);
+			await settlePlaylistMutation(detail);
 		}
-		const data = await listPlaylists();
-		setPlaylists(data.items);
-		notifyPlaylistMutated();
 	};
 
 	const handleCreatePlaylist = async () => {
 		if (!currentTrack || !newPlaylistName.trim()) return;
 		const playlist = await createPlaylist(newPlaylistName.trim());
-		await addPlaylistTrack(playlist.id, currentTrack.id);
+		const detail = await addPlaylistTrack(playlist.id, currentTrack.id);
 		touchRecentPlaylist(playlist.id);
 		setNewPlaylistName("");
 		setCreatePlaylistOpen(false);
-		await refreshPlaylists();
+		await settlePlaylistMutation(detail);
 	};
 
 	const accentStyle = {

@@ -1,14 +1,10 @@
+import { playlistQueryKeys } from "@repo/ui/playback/playlist-query-keys";
 import type { QueryClient } from "@tanstack/react-query";
 import { libraryQueryKeys } from "#/lib/library-query-keys";
 
-export const PLAYLIST_PREVIEW_STALE_TIME_MS = 60_000;
+export { playlistQueryKeys };
 
-export const playlistQueryKeys = {
-	list: ["playlists"] as const,
-	detail: (playlistId: string) => ["playlist", playlistId] as const,
-	favoritesFallback: ["playlist", "favorites"] as const,
-	preview: (playlistId: string) => ["playlist", playlistId, "preview"] as const,
-};
+export const PLAYLIST_PREVIEW_STALE_TIME_MS = 60_000;
 
 export async function invalidatePlaylistCache(
 	queryClient: QueryClient,

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
 	act,
 	cleanup,
@@ -100,14 +101,16 @@ function renderShell(
 	preferences: typeof defaultPreferences = defaultPreferences,
 ) {
 	return render(
-		<LayoutProvider initialPreferences={preferences}>
-			<PlaybackProvider
-				api={mockPlaybackApi}
-				engine={new InMemoryPlaybackEngine()}
-			>
-				{ui}
-			</PlaybackProvider>
-		</LayoutProvider>,
+		<QueryClientProvider client={new QueryClient()}>
+			<LayoutProvider initialPreferences={preferences}>
+				<PlaybackProvider
+					api={mockPlaybackApi}
+					engine={new InMemoryPlaybackEngine()}
+				>
+					{ui}
+				</PlaybackProvider>
+			</LayoutProvider>
+		</QueryClientProvider>,
 	);
 }
 

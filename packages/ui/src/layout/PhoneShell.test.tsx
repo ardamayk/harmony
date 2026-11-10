@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -108,18 +109,20 @@ describe("PlayerBar in phone mode", () => {
 		}));
 		const onPreferencesChange = vi.fn();
 		const { container } = render(
-			<LayoutProvider onPreferencesChange={onPreferencesChange}>
-				<PlaybackProvider
-					api={
-						{
-							getQueue: async () => ({ items: [], revision: "0" }),
-						} as unknown as PlaybackApi
-					}
-					engine={new InMemoryPlaybackEngine()}
-				>
-					<PlayerBar />
-				</PlaybackProvider>
-			</LayoutProvider>,
+			<QueryClientProvider client={new QueryClient()}>
+				<LayoutProvider onPreferencesChange={onPreferencesChange}>
+					<PlaybackProvider
+						api={
+							{
+								getQueue: async () => ({ items: [], revision: "0" }),
+							} as unknown as PlaybackApi
+						}
+						engine={new InMemoryPlaybackEngine()}
+					>
+						<PlayerBar />
+					</PlaybackProvider>
+				</LayoutProvider>
+			</QueryClientProvider>,
 		);
 		expect(container.querySelector("[data-mini-player]")).toBeNull();
 		fireEvent.keyDown(document.body, { key: "q" });
