@@ -464,8 +464,22 @@ impl Harness {
 async fn deletes_a_track_after_its_preview_token() {
     let h = harness().await;
     let track_id = h.import("a.flac", FLAC).await;
+    for sql in [
+        "INSERT INTO playlists (id, user_id, name) VALUES ('p', 'u', 'Mix')",
+        "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES ('p', ?1, 0)",
+        "INSERT INTO playback_queue (id, user_id, position, track_id) VALUES ('q', 'u', 0, ?1)",
+        "INSERT INTO playback_queue_state (user_id, revision, event_sequence) VALUES ('u', 4, 9)",
+    ] {
+        sqlx::query(sql)
+            .bind(&track_id)
+            .execute(&h.pool)
+            .await
+            .unwrap();
+    }
     let preview = h.service.preview_track_deletion(&track_id).await.unwrap();
     assert_eq!(preview.track_id, track_id);
+    assert_eq!(preview.playlist_references.len(), 1);
+    assert_eq!(preview.queue_references[0].item_count, 1);
     assert!(preview.managed_file.path.starts_with("library/"));
     assert_eq!(preview.managed_file.size_bytes, FLAC.len() as i64);
     let stale = h.service.delete_track(&track_id, "nope").await.unwrap_err();
@@ -478,6 +492,13 @@ async fn deletes_a_track_after_its_preview_token() {
     assert_eq!(deleted.deleted_files, 2);
     assert_eq!(h.count("SELECT COUNT(*) FROM tracks").await, 0);
     assert_eq!(h.count("SELECT COUNT(*) FROM albums").await, 0);
+    assert_eq!(h.count("SELECT COUNT(*) FROM playlist_tracks").await, 0);
+    assert_eq!(h.count("SELECT COUNT(*) FROM playback_queue").await, 0);
+    assert_eq!(
+        h.count("SELECT revision * 100 + event_sequence FROM playback_queue_state")
+            .await,
+        510
+    );
     assert_eq!(
         h.count("SELECT COUNT(*) FROM permanent_track_deletions")
             .await,

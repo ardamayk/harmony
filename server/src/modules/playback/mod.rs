@@ -13,3 +13,6 @@ mod sources;
 pub use events::{PlaybackStateBroker, QueueEventBroker};
 pub use handlers::routes;
 pub use playback_state::{Command, PlaybackState, SkipDirection, StoredState};
+pub use repository::{
+    QueueInvalidation, QueueReference, advance_queues, queues_with_track, remove_track_from_queues,
+};

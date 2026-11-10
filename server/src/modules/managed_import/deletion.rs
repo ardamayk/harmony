@@ -5,6 +5,9 @@ use super::errors::{Error, Result, Sentinel};
 use super::repository::{Repository, context};
 use super::service::Service;
 use super::storage::Storage;
+pub use crate::modules::playback::{QueueInvalidation, QueueReference};
+pub use crate::modules::playlists::PlaylistReference;
+use crate::modules::{playback, playlists};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
@@ -14,19 +17,6 @@ use sqlx::SqliteConnection;
 pub struct ManagedFile {
     pub path: String,
     pub size_bytes: i64,
-}
-
-#[derive(Clone, Debug, Default, Serialize, PartialEq)]
-pub struct PlaylistReference {
-    pub id: String,
-    pub name: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct QueueReference {
-    pub user_id: String,
-    pub item_count: i64,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -95,13 +85,6 @@ pub struct TrackDeletionState {
     pub source_revision: i64,
 }
 
-/// A Queue revision advanced by a write, for Playback Clients to refetch.
-pub struct QueueInvalidation {
-    pub user_id: String,
-    pub revision: String,
-    pub sequence: String,
-}
-
 /// The SHA-256 of a value as Go's json.Marshal encodes it.
 pub fn token_of<T: Serialize>(payload: &T) -> String {
     hex::encode(Sha256::digest(crate::gojson::to_string(payload).as_bytes()))
@@ -165,48 +148,24 @@ struct AlbumTokenPayload<'a> {
     track_tokens: Vec<&'a str>,
 }
 
+// Playlists and Playback own their tables; these run on the caller's
+// transaction so a Permanent Track Deletion stays atomic.
 pub async fn list_playlists(
     conn: &mut SqliteConnection,
     track_id: &str,
 ) -> Result<Vec<PlaylistReference>> {
-    let rows = sqlx::query!(
-        r#"SELECT playlists.id AS "id!", playlists.name
-        FROM playlist_tracks JOIN playlists ON playlists.id = playlist_tracks.playlist_id
-        WHERE playlist_tracks.track_id = ?
-        ORDER BY playlists.name, playlists.id"#,
-        track_id
-    )
-    .fetch_all(conn)
-    .await
-    .map_err(context("list affected Playlists"))?;
-    Ok(rows
-        .into_iter()
-        .map(|row| PlaylistReference {
-            id: row.id,
-            name: row.name,
-        })
-        .collect())
+    playlists::playlists_with_track(conn, track_id)
+        .await
+        .map_err(context("list affected Playlists"))
 }
 
 pub async fn list_queues(
     conn: &mut SqliteConnection,
     track_id: &str,
 ) -> Result<Vec<QueueReference>> {
-    let rows = sqlx::query!(
-        r#"SELECT user_id AS "user_id!", COUNT(*) AS "item_count!: i64" FROM playback_queue
-        WHERE track_id = ? GROUP BY user_id ORDER BY user_id"#,
-        track_id
-    )
-    .fetch_all(conn)
-    .await
-    .map_err(context("list affected Queues"))?;
-    Ok(rows
-        .into_iter()
-        .map(|row| QueueReference {
-            user_id: row.user_id,
-            item_count: row.item_count,
-        })
-        .collect())
+    playback::queues_with_track(conn, track_id)
+        .await
+        .map_err(context("list affected Queues"))
 }
 
 /// Bumps each affected Queue revision so Playback Clients refetch.
@@ -214,24 +173,9 @@ pub async fn advance_queues(
     conn: &mut SqliteConnection,
     queues: &[QueueReference],
 ) -> Result<Vec<QueueInvalidation>> {
-    let mut invalidations = Vec::with_capacity(queues.len());
-    for queue in queues {
-        let row = sqlx::query!(
-            r#"INSERT INTO playback_queue_state (user_id, revision, event_sequence) VALUES (?, 1, 1)
-            ON CONFLICT(user_id) DO UPDATE SET revision = revision + 1, event_sequence = event_sequence + 1
-            RETURNING CAST(revision AS TEXT) AS "revision!: String", CAST(event_sequence AS TEXT) AS "event_sequence!: String""#,
-            queue.user_id
-        )
-        .fetch_one(&mut *conn)
+    playback::advance_queues(conn, queues)
         .await
-        .map_err(Error::from)?;
-        invalidations.push(QueueInvalidation {
-            user_id: queue.user_id.clone(),
-            revision: row.revision,
-            sequence: row.event_sequence,
-        });
-    }
-    Ok(invalidations)
+        .map_err(Error::from)
 }
 
 /// Hands Album Artwork to another Track, or drops it with the Album's last
@@ -457,12 +401,10 @@ impl Repository {
         let invalidations = advance_queues(&mut tx, &queues)
             .await
             .map_err(|error| error.context("advance affected Queue revision"))?;
-        sqlx::query!("DELETE FROM playback_queue WHERE track_id = ?", track_id)
-            .execute(&mut *tx)
+        playback::remove_track_from_queues(&mut tx, track_id)
             .await
             .map_err(context("delete Queue references"))?;
-        sqlx::query!("DELETE FROM playlist_tracks WHERE track_id = ?", track_id)
-            .execute(&mut *tx)
+        playlists::remove_track_from_playlists(&mut tx, track_id)
             .await
             .map_err(context("delete Playlist references"))?;
         sqlx::query!(

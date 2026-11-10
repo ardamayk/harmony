@@ -4,6 +4,8 @@
 
 use super::playback_state::{ReportError, SkipDirection, StoredState};
 use crate::db::{self, Db, Tx};
+use serde::Serialize;
+use sqlx::SqliteConnection;
 
 #[derive(Debug, thiserror::Error)]
 pub enum QueueError {
@@ -442,6 +444,78 @@ async fn write_state(
     )
     .execute(&mut **transaction)
     .await?;
+    Ok(())
+}
+
+/// A user's Queue holding a Track, counted by its items.
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueReference {
+    pub user_id: String,
+    pub item_count: i64,
+}
+
+/// A Queue revision advanced by a write, for Playback Clients to refetch.
+pub struct QueueInvalidation {
+    pub user_id: String,
+    pub revision: String,
+    pub sequence: String,
+}
+
+// The functions below run on another module's transaction, for a Track that
+// is leaving the library or changing underneath the Queues that hold it.
+
+pub async fn queues_with_track(
+    conn: &mut SqliteConnection,
+    track_id: &str,
+) -> Result<Vec<QueueReference>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"SELECT user_id AS "user_id!", COUNT(*) AS "item_count!: i64" FROM playback_queue
+        WHERE track_id = ? GROUP BY user_id ORDER BY user_id"#,
+        track_id
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| QueueReference {
+            user_id: row.user_id,
+            item_count: row.item_count,
+        })
+        .collect())
+}
+
+/// Bumps each Queue's revision and event sequence so Playback Clients refetch.
+pub async fn advance_queues(
+    conn: &mut SqliteConnection,
+    queues: &[QueueReference],
+) -> Result<Vec<QueueInvalidation>, sqlx::Error> {
+    let mut invalidations = Vec::with_capacity(queues.len());
+    for queue in queues {
+        let row = sqlx::query!(
+            r#"INSERT INTO playback_queue_state (user_id, revision, event_sequence) VALUES (?, 1, 1)
+            ON CONFLICT(user_id) DO UPDATE SET revision = revision + 1, event_sequence = event_sequence + 1
+            RETURNING CAST(revision AS TEXT) AS "revision!: String", CAST(event_sequence AS TEXT) AS "event_sequence!: String""#,
+            queue.user_id
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        invalidations.push(QueueInvalidation {
+            user_id: queue.user_id.clone(),
+            revision: row.revision,
+            sequence: row.event_sequence,
+        });
+    }
+    Ok(invalidations)
+}
+
+pub async fn remove_track_from_queues(
+    conn: &mut SqliteConnection,
+    track_id: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM playback_queue WHERE track_id = ?", track_id)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

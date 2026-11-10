@@ -3,6 +3,7 @@
 use super::service::DEFAULT_FAVORITES_NAME;
 use crate::db::Db;
 use serde::Serialize;
+use sqlx::SqliteConnection;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -179,6 +180,48 @@ impl Repository {
         transaction.commit().await?;
         Ok(deleted)
     }
+}
+
+/// A Playlist holding a Track.
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
+pub struct PlaylistReference {
+    pub id: String,
+    pub name: String,
+}
+
+// The functions below run on another module's transaction, for a Track that
+// is leaving the library.
+
+pub async fn playlists_with_track(
+    conn: &mut SqliteConnection,
+    track_id: &str,
+) -> Result<Vec<PlaylistReference>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"SELECT playlists.id AS "id!", playlists.name
+        FROM playlist_tracks JOIN playlists ON playlists.id = playlist_tracks.playlist_id
+        WHERE playlist_tracks.track_id = ?
+        ORDER BY playlists.name, playlists.id"#,
+        track_id
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| PlaylistReference {
+            id: row.id,
+            name: row.name,
+        })
+        .collect())
+}
+
+pub async fn remove_track_from_playlists(
+    conn: &mut SqliteConnection,
+    track_id: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM playlist_tracks WHERE track_id = ?", track_id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 #[cfg(test)]
