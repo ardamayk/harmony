@@ -40,7 +40,7 @@ import { useReturnFocus } from "#/hooks/use-return-focus";
 import { useServerCapability } from "#/hooks/use-server-capability";
 import { useTrackDeletionFlow } from "#/hooks/use-track-deletion-flow";
 import { useTrackReplacementFlow } from "#/hooks/use-track-replacement-flow";
-import { getTrackArtistName } from "#/lib/library-display";
+import { getTrackArtistName } from "@repo/ui";
 import { cn } from "#/lib/utils";
 import { TrackDeletionDialog } from "./track-deletion-dialog";
 import { TrackReplacementDialog } from "./track-replacement-dialog";

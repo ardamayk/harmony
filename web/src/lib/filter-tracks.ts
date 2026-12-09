@@ -1,5 +1,5 @@
 import type { Track } from "@repo/api-client";
-import { getTrackArtistName, getTrackGenreNames } from "./library-display";
+import { getTrackArtistName, getTrackGenreNames } from "@repo/ui";
 
 export function filterTracksByText(tracks: Track[], query: string): Track[] {
 	const needle = query.trim().toLowerCase();

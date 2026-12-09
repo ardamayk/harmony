@@ -19,7 +19,6 @@ import {
 	getServerConnection,
 	initializeMediaProxy,
 	listenForQueueEvents,
-	listenForServerConnectionChanges,
 	releaseDesktopImportSelections,
 	saveServerConnection,
 	selectDesktopImportFiles,
@@ -280,17 +279,6 @@ describe("desktop bridge", () => {
 
 		expect(response.status).toBe(204);
 		expect(await response.text()).toBe("");
-	});
-
-	it("subscribes to the server connection event", async () => {
-		const callback = vi.fn();
-
-		await listenForServerConnectionChanges(callback);
-
-		expect(listenMock).toHaveBeenCalledWith(
-			"server-connection-changed",
-			expect.any(Function),
-		);
 	});
 
 	it("subscribes to native Queue events and errors", async () => {

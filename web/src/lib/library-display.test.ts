@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-	getAlbumArtistName,
-	getAlbumGenreNames,
-	getTrackArtistName,
-	getTrackGenreNames,
-} from "./library-display";
+import { getTrackArtistName, getTrackGenreNames } from "@repo/ui";
+import { getAlbumArtistName, getAlbumGenreNames } from "./library-display";
 
 describe("normalized library display values", () => {
 	it("uses ordered Artist relationships instead of parsing legacy display credits", () => {
