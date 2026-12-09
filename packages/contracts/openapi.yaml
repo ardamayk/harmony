@@ -1676,57 +1676,6 @@ paths:
                 $ref: "#/components/schemas/RadioStation"
         "400":
           $ref: "#/components/responses/BadRequest"
-  /api/v1/radio/preview:
-    post:
-      tags: [radio]
-      operationId: previewRadioStation
-      summary: Stream a Radio Browser search result before importing it
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RadioImportRequest"
-      responses:
-        "200":
-          description: Radio preview stream
-          content:
-            audio/mpeg:
-              schema:
-                type: string
-                format: binary
-            audio/*:
-              schema:
-                type: string
-                format: binary
-            application/vnd.apple.mpegurl:
-              schema:
-                type: string
-                format: binary
-            application/x-mpegurl:
-              schema:
-                type: string
-                format: binary
-            video/*:
-              schema:
-                type: string
-                format: binary
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "415":
-          description: DRM-protected HLS is unsupported
-        "502":
-          description: Upstream radio resource failed
-        "503":
-          description: Radio streaming is unavailable on this Music Server
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/radio/preview/{stationUuid}/stream:
     get:
       tags: [radio]

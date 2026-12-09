@@ -174,25 +174,18 @@ fn startup_recovery_clears_a_rate_left_by_an_abnormal_exit() {
         forced_rate_hz: Mutex::new(Some(88_200)),
     });
 
+    let marker = Arc::new(RecordedCleanupMarker::new(true));
+
     let controller =
-        AdaptiveSystemRateController::recover_startup(adapter.clone()).expect("recover startup");
+        AdaptiveSystemRateController::recover_startup_if_marked(adapter.clone(), marker.clone())
+            .expect("recover startup");
 
     assert_eq!(
         adapter.forced_rate_hz().expect("observe automatic rate"),
         None
     );
+    assert!(!marker.is_required().expect("cleanup marker cleared"));
     assert_eq!(controller.state(), &Default::default());
-}
-
-#[test]
-fn startup_recovery_propagates_a_stale_force_rate_reset_failure() {
-    let error =
-        match AdaptiveSystemRateController::recover_startup(Arc::new(FailingResetPipeWireRate)) {
-            Ok(_) => panic!("stale force-rate reset must be safety-critical"),
-            Err(error) => error,
-        };
-
-    assert_eq!(error, "controlled PipeWire reset failure");
 }
 
 #[test]

@@ -301,7 +301,7 @@ async fn form_bodies_are_refused_on_writes() {
         Some("multipart/form-data; boundary=x"),
         None,
     ] {
-        let mut request = Request::post("/api/v1/radio/preview");
+        let mut request = Request::post("/api/v1/radio/import");
         if let Some(content_type) = content_type {
             request = request.header(header::CONTENT_TYPE, content_type);
         }

@@ -258,13 +258,6 @@ impl AdaptiveSystemRateController {
         }
     }
 
-    pub fn recover_startup(adapter: Arc<dyn PipeWireRateAdapter>) -> Result<Self, String> {
-        if adapter.forced_rate_hz()?.is_some() {
-            adapter.set_forced_rate_hz(None)?;
-        }
-        Ok(Self::new(adapter))
-    }
-
     pub fn recover_startup_if_marked(
         adapter: Arc<dyn PipeWireRateAdapter>,
         cleanup_marker: Arc<dyn AdaptiveCleanupMarker>,

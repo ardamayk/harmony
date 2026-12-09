@@ -211,16 +211,6 @@ pub struct ProcessingObservation {
 }
 
 impl ProcessingObservation {
-    pub fn direct() -> Self {
-        Self {
-            profile: "direct".to_owned(),
-            software_volume: Some(1.0),
-            replay_gain_mode: "off".to_owned(),
-            effective_replay_gain_mode: "off".to_owned(),
-            is_equalizer_enabled: Some(false),
-        }
-    }
-
     pub fn unknown() -> Self {
         Self {
             profile: "unknown".to_owned(),

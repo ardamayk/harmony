@@ -46,12 +46,8 @@ fn native_telemetry_keeps_source_decoder_system_device_and_processing_independen
     let pipewire = ObservedPipeWire(Some(pipewire))
         .observe()
         .expect("observe PipeWire");
-    let observed = PlaybackTelemetry::native_system_output(
-        source,
-        decoder,
-        pipewire,
-        ProcessingObservation::direct(),
-    );
+    let observed =
+        PlaybackTelemetry::native_system_output(source, decoder, pipewire, direct_processing());
 
     assert_eq!(observed.source.codec.as_deref(), Some("FLAC"));
     assert_eq!(observed.decoder.format.sample_rate_hz, Some(96000));
@@ -73,7 +69,7 @@ fn direct_alsa_telemetry_reports_pipewire_bypass_without_inventing_device_format
         decoder,
         "USB DAC",
         None,
-        ProcessingObservation::direct(),
+        direct_processing(),
     );
 
     assert_eq!(observed.system.kind, SystemObservationKind::Bypassed);
@@ -263,4 +259,14 @@ fn format(sample_rate_hz: u32, bit_depth: u16, channels: u16) -> AudioFormatObse
 
 fn temporary_path(file_name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("earthly-audio-{}-{file_name}", std::process::id()))
+}
+
+fn direct_processing() -> ProcessingObservation {
+    ProcessingObservation {
+        profile: "direct".to_owned(),
+        software_volume: Some(1.0),
+        replay_gain_mode: "off".to_owned(),
+        effective_replay_gain_mode: "off".to_owned(),
+        is_equalizer_enabled: Some(false),
+    }
 }

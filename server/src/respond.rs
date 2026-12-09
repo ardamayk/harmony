@@ -45,11 +45,6 @@ impl ApiError {
         self
     }
 
-    pub fn with_reason(mut self, reason: &str) -> Self {
-        self.body.reason = reason.to_owned();
-        self
-    }
-
     pub fn bad_request(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, "bad_request", message)
     }
@@ -99,13 +94,9 @@ mod tests {
             body,
             serde_json::json!({ "error": "bad_request", "code": "bad_request", "message": "size is wrong" })
         );
-        let body = serde_json::to_value(
-            ApiError::bad_request("x")
-                .with_field("size")
-                .with_reason("enum")
-                .body,
-        )
-        .expect("json");
+        let mut error = ApiError::bad_request("x").with_field("size");
+        error.body.reason = "enum".to_owned();
+        let body = serde_json::to_value(error.body).expect("json");
         assert_eq!(body["field"], "size");
         assert_eq!(body["reason"], "enum");
     }
