@@ -23,6 +23,19 @@ import {
 	subscribeRoomEvents,
 } from "./room-events";
 
+/** No upload progress for this long means the connection is gone. */
+export const UPLOAD_STALL_MS = 60_000;
+
+/** An upload that sent nothing for [UPLOAD_STALL_MS]; it may be retried. */
+export class UploadStalledError extends Error {
+	constructor() {
+		super(
+			`The upload stalled: no data reached the Music Server for ${UPLOAD_STALL_MS / 1000} seconds.`,
+		);
+		this.name = "UploadStalledError";
+	}
+}
+
 /**
  * Longest-edge sizes the server scales covers to. Pick the one at or above
  * the displayed size times the device pixel ratio (2x).
@@ -409,8 +422,23 @@ export function createApiClient(config: ApiClientConfig) {
 		}
 		return new Promise((resolve, reject) => {
 			const upload = new XMLHttpRequest();
-			const removeAbortListener = () =>
+			// A connection that dies behind a proxy or tunnel can leave the
+			// request open forever with no error; no progress for this long is a
+			// lost upload, which the caller may retry.
+			let stallTimer: ReturnType<typeof setTimeout> | undefined;
+			let isStalled = false;
+			const stopStallTimer = () => clearTimeout(stallTimer);
+			const watchForStall = () => {
+				stopStallTimer();
+				stallTimer = setTimeout(() => {
+					isStalled = true;
+					upload.abort();
+				}, UPLOAD_STALL_MS);
+			};
+			const removeAbortListener = () => {
+				stopStallTimer();
 				signal?.removeEventListener("abort", handleSignalAbort);
+			};
 			const handleSignalAbort = () => upload.abort();
 			upload.open("PUT", `${baseUrl}/api/v1/imports/${importId}/file`);
 			upload.withCredentials = true;
@@ -426,6 +454,7 @@ export function createApiClient(config: ApiClientConfig) {
 			const token = getToken?.();
 			if (token) upload.setRequestHeader("Authorization", `Bearer ${token}`);
 			upload.upload.addEventListener("progress", (event) => {
+				watchForStall();
 				if (event.lengthComputable && event.total > 0) {
 					onProgress?.(
 						Math.round((event.loaded / event.total) * 100),
@@ -468,10 +497,14 @@ export function createApiClient(config: ApiClientConfig) {
 					),
 				);
 			});
+			// Once every byte is sent the server inspects the file; that wait is not a stall.
+			upload.upload.addEventListener("load", stopStallTimer);
 			upload.addEventListener("abort", () => {
 				removeAbortListener();
 				reject(
-					new DOMException("Managed Import upload canceled", "AbortError"),
+					isStalled
+						? new UploadStalledError()
+						: new DOMException("Managed Import upload canceled", "AbortError"),
 				);
 			});
 			signal?.addEventListener("abort", handleSignalAbort, { once: true });
@@ -484,6 +517,7 @@ export function createApiClient(config: ApiClientConfig) {
 			}
 			onProgress?.(0);
 			upload.send(file);
+			watchForStall();
 		});
 	}
 

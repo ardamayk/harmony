@@ -179,7 +179,8 @@ export const zHealthResponse = z.object({
     version: z.string(),
     capabilities: z.array(z.string()),
     dependencies: z.array(zServerDependency),
-    externalSource: zExternalSourceInfo.optional()
+    externalSource: zExternalSourceInfo.optional(),
+    uploadsInProgress: z.int().gte(0).optional()
 });
 
 export const zLoginRequest = z.object({

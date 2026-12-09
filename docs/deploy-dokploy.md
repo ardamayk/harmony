@@ -112,7 +112,7 @@ The Music Server's sign-in faces the internet directly. A gate in front, such as
 Production follows `main`: `harmony-auto-deploy.timer`, a systemd timer on the server, runs `/usr/local/sbin/harmony-auto-deploy` every 5 minutes. The script:
 
 1. Pulls `ghcr.io/ardamayk/harmony-server:main`, which CI publishes only once it passes on `main`, and stops if the running `harmony` container already has that image.
-2. Waits for a later run while a Managed Import is open (a batch or job updated in the last 20 minutes), because a restart cancels it.
+2. Waits for a later run while a Managed Import is open (a batch or job updated in the last 20 minutes) or an upload is still arriving (`uploadsInProgress` in `GET /api/v1/health`; such an upload has no database row yet), because a restart cancels it.
 3. Refuses to deploy with less than 2 GiB free.
 4. Backs up `app.db` with SQLite's online backup to `/opt/harmony/backups/harmony-db-<time>.tar.gz` and keeps the newest 5; migrations are never undone.
 5. Asks Dokploy to redeploy `harmony` through `POST /api/application.deploy`, with the API key in `/etc/harmony/dokploy-api-key`. Dokploy pulls the image again.

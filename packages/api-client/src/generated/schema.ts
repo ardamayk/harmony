@@ -1540,6 +1540,8 @@ export interface components {
             /** @description Server Dependencies probed once at startup, in a stable order (ffmpeg, ffprobe, then the optional yt-dlp only when EXTERNAL_SOURCE_SEARCH is configured). They describe the deployment environment so an operator can see what the installation supports. */
             dependencies: components["schemas"]["ServerDependency"][];
             externalSource?: components["schemas"]["ExternalSourceInfo"];
+            /** @description Managed Import uploads whose body is still arriving. A deploy waits until this is 0, because a restart cancels them. Absent on the Guest Listener. */
+            uploadsInProgress?: number;
         };
         /** @description The External Source the operator configured (ADR 0032). Present only when external-source.v1 is advertised. */
         ExternalSourceInfo: {

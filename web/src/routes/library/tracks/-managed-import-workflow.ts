@@ -5,6 +5,7 @@ import {
 	type ManagedImportBatchFile,
 	type ManagedImportDuplicateDecision,
 	type ManagedImportPreview,
+	UploadStalledError,
 } from "@repo/api-client";
 import { useCallback, useRef, useState } from "react";
 import {
@@ -15,6 +16,7 @@ import {
 	selectDesktopImportFolder,
 } from "#/desktop/bridge";
 import { apiClient } from "#/lib/api";
+import { recordClientMetric } from "#/lib/client-metrics";
 import { readDesktopUpload } from "#/lib/desktop-upload";
 import {
 	importPositionKey,
@@ -668,15 +670,22 @@ async function uploadFile(
 				phase: progress >= 100 ? "validating" : "uploading",
 			});
 		};
-		const preview = isDesktopImportSelection(entry.file)
-			? await uploadDesktopFile(entry.file, jobId, onProgress, signal)
-			: await apiClient.uploadManagedImportFile(
-					jobId,
-					entry.file.name,
-					entry.file,
-					onProgress,
-					signal,
-				);
+		const uploadStarted = performance.now();
+		const preview = await uploadTimed(uploadStarted, () =>
+			isDesktopImportSelection(entry.file)
+				? uploadDesktopFile(entry.file, jobId, onProgress, signal)
+				: apiClient.uploadManagedImportFile(
+						jobId,
+						entry.file.name,
+						entry.file,
+						onProgress,
+						signal,
+					),
+		);
+		recordClientMetric(
+			"client.import.upload",
+			performance.now() - uploadStarted,
+		);
 		signal?.throwIfAborted();
 		const duplicateClassification = preview.duplicateClassification ?? "none";
 		updateEntry(entry.key, {
@@ -912,6 +921,21 @@ function importErrorMessage(error: unknown): string {
 		return error.message;
 	}
 	return "Managed Import failed. Please try again.";
+}
+
+/** Counts uploads that stalled; the server cannot see a connection a proxy or tunnel kept open. */
+async function uploadTimed<T>(
+	started: number,
+	upload: () => Promise<T>,
+): Promise<T> {
+	try {
+		return await upload();
+	} catch (error) {
+		if (error instanceof UploadStalledError) {
+			recordClientMetric("client.import.stalled", performance.now() - started);
+		}
+		throw error;
+	}
 }
 
 function isRetryableTransferError(error: unknown): boolean {

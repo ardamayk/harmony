@@ -1,3 +1,4 @@
+import { recordUntilPainted } from "#/lib/client-metrics";
 import {
 	ChevronDown,
 	Circle,
@@ -85,7 +86,10 @@ export function ImportMusicDialog({
 			{!isOpen && workflow.entries.length > 0 ? (
 				<Button
 					type="button"
-					onClick={() => onOpenChange(true)}
+					onClick={() => {
+						recordUntilPainted("client.import.dialog_open");
+						onOpenChange(true);
+					}}
 					className="fixed bottom-24 right-6 z-40"
 					aria-label="Open current import"
 				>

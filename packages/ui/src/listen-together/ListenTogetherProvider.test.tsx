@@ -267,16 +267,42 @@ describe("ListenTogetherProvider", () => {
 		expect(context.role).toBe("none");
 	});
 
-	it("shows nothing when neither the session nor the health answers", async () => {
-		const fixture = createApi({ capabilities: [] });
-		fixture.calls.getListenTogetherSession.mockRejectedValue(
-			new Error("network down"),
-		);
-		fixture.calls.getHealth.mockRejectedValue(new Error("network down"));
-		renderProvider(fixture);
+	it("stays blank and asks again while nothing answers, then takes the answer", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			// The network comes up a moment after the page, as after a login.
+			const fixture = createApi();
+			fixture.calls.getListenTogetherSession.mockRejectedValueOnce(
+				new Error("network down"),
+			);
+			fixture.calls.getHealth.mockRejectedValueOnce(new Error("network down"));
+			renderProvider(fixture);
 
-		await roleIs("none");
-		expect(context.role).toBe("none");
+			await vi.advanceTimersByTimeAsync(500);
+			expect(screen.getByTestId("role").textContent).toBe("loading");
+			await vi.advanceTimersByTimeAsync(1000);
+			await roleIs("owner");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("shows nothing once nothing has answered for a long while", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const fixture = createApi({ capabilities: [] });
+			fixture.calls.getListenTogetherSession.mockRejectedValue(
+				new Error("network down"),
+			);
+			fixture.calls.getHealth.mockRejectedValue(new Error("network down"));
+			renderProvider(fixture);
+
+			await vi.advanceTimersByTimeAsync(60_000);
+			await roleIs("none");
+			expect(fixture.calls.getHealth.mock.calls.length).toBeGreaterThan(10);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("takes the shell's role when nothing answers", async () => {

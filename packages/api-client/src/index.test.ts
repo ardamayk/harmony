@@ -7,6 +7,7 @@ import {
 	type Genre,
 	type ReleaseIdentifier,
 	type Track,
+	UPLOAD_STALL_MS,
 } from "./index";
 
 describe("normalized library contracts", () => {
@@ -669,6 +670,67 @@ describe("createApiClient", () => {
 		expect(uploadHeaders.get("X-Import-Filename")).toBe(
 			"01.%20Taylor%20Swift%20%E2%80%93%20Lavender%20Haze.wav",
 		);
+	});
+
+	it("gives up on an upload that stops sending, but not while the server inspects it", async () => {
+		vi.useFakeTimers();
+		const uploads: FakeUpload[] = [];
+		class FakeUpload extends EventTarget {
+			upload = new EventTarget();
+			status = 0;
+			response: unknown = null;
+			responseType = "";
+			withCredentials = false;
+			constructor() {
+				super();
+				uploads.push(this);
+			}
+			open() {}
+			setRequestHeader() {}
+			send() {}
+			abort() {
+				this.dispatchEvent(new Event("abort"));
+			}
+			progress(loaded: number) {
+				const event = new Event("progress") as Event & Record<string, unknown>;
+				Object.assign(event, { lengthComputable: true, loaded, total: 100 });
+				this.upload.dispatchEvent(event);
+			}
+		}
+		vi.stubGlobal("XMLHttpRequest", FakeUpload);
+		try {
+			const client = createApiClient({
+				baseUrl: "http://music.test",
+				// The upload's timing matters here, not the preview.
+				validateResponses: false,
+			});
+			const file = new Blob(["flac bytes"], { type: "audio/flac" });
+
+			const stalled = client.uploadManagedImportFile("i1", "a.flac", file);
+			const outcome = stalled.catch((error: Error) => error);
+			uploads[0].progress(30);
+			vi.advanceTimersByTime(UPLOAD_STALL_MS - 1);
+			uploads[0].progress(38);
+			vi.advanceTimersByTime(UPLOAD_STALL_MS);
+			const error = await outcome;
+			// A plain Error, so the import workflow retries it; a cancel is a DOMException.
+			expect(error).not.toBeInstanceOf(DOMException);
+			expect(error).toMatchObject({
+				message: expect.stringContaining("stalled"),
+			});
+
+			const inspected = client.uploadManagedImportFile("i2", "b.flac", file);
+			uploads[1].progress(100);
+			uploads[1].upload.dispatchEvent(new Event("load"));
+			vi.advanceTimersByTime(UPLOAD_STALL_MS * 3);
+			uploads[1].status = 200;
+			uploads[1].response = { id: "i2" };
+			uploads[1].dispatchEvent(new Event("load"));
+			await expect(inspected).resolves.toMatchObject({ id: "i2" });
+		} finally {
+			vi.unstubAllGlobals();
+			vi.useRealTimers();
+		}
 	});
 
 	it("preserves structured Managed Import validation fields", async () => {

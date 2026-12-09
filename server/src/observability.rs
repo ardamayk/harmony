@@ -406,13 +406,105 @@ pub async fn timed(name: &'static str, request: Request, next: Next) -> Response
     response
 }
 
-/// Middleware body for an upload: [`timed`], and how much arrived.
+/// Where an upload's time went: waiting for the uploader's next bytes
+/// (their connection, the network, a proxy or tunnel), the free-space check,
+/// writing to disk, and hashing (CPU). The rest is this server's own work.
+pub struct UploadPhases {
+    started: Instant,
+    network: Duration,
+    longest_network: Duration,
+    pub space: Duration,
+    pub disk: Duration,
+    pub hash: Duration,
+}
+
+impl UploadPhases {
+    pub fn start() -> Self {
+        Self {
+            started: Instant::now(),
+            network: Duration::ZERO,
+            longest_network: Duration::ZERO,
+            space: Duration::ZERO,
+            disk: Duration::ZERO,
+            hash: Duration::ZERO,
+        }
+    }
+
+    pub fn network(&mut self, waited: Duration) {
+        self.network += waited;
+        self.longest_network = self.longest_network.max(waited);
+    }
+
+    /// Metrics for every upload, and a span with one child per phase on the
+    /// request's transaction.
+    pub fn finish(&self, bytes: u64, outcome: &'static str) {
+        let total = self.started.elapsed();
+        let attributes = [("outcome", outcome)];
+        distribution_ms("import.upload.network", self.network, &attributes);
+        distribution_ms(
+            "import.upload.network_longest",
+            self.longest_network,
+            &attributes,
+        );
+        distribution_ms("import.upload.space_check", self.space, &attributes);
+        distribution_ms("import.upload.disk", self.disk, &attributes);
+        distribution_ms("import.upload.hash", self.hash, &attributes);
+        record_span(
+            self.started,
+            "import.upload.stage",
+            total,
+            &[
+                ("upload.bytes", bytes.into()),
+                ("upload.outcome", outcome.into()),
+                (
+                    "upload.network_longest_ms",
+                    (self.longest_network.as_secs_f64() * 1000.0).into(),
+                ),
+            ],
+            &sequential(&[
+                ("upload.network", Some(self.network)),
+                ("upload.space_check", Some(self.space)),
+                ("upload.disk", Some(self.disk)),
+                ("upload.hash", Some(self.hash)),
+            ]),
+        );
+    }
+}
+
+static UPLOADS_IN_PROGRESS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Uploads whose body is still arriving. They have no database row yet, so
+/// a deploy must ask the server before restarting it.
+pub fn uploads_in_progress() -> usize {
+    UPLOADS_IN_PROGRESS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Counts an upload for as long as it runs, also when its connection drops.
+struct UploadInProgress;
+
+impl UploadInProgress {
+    fn start() -> Self {
+        UPLOADS_IN_PROGRESS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self
+    }
+}
+
+impl Drop for UploadInProgress {
+    fn drop(&mut self) {
+        UPLOADS_IN_PROGRESS.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Middleware body for an upload: [`timed`], how much arrived, and its
+/// speed. Counted in [`uploads_in_progress`] while it runs.
 pub async fn timed_upload(
     name: &'static str,
     bytes: &'static str,
     request: Request,
     next: Next,
 ) -> Response {
+    let _counted = UploadInProgress::start();
+    let started = Instant::now();
     let length = request
         .headers()
         .get(header::CONTENT_LENGTH)
@@ -421,6 +513,22 @@ pub async fn timed_upload(
     let response = timed(name, request, next).await;
     if let Some(length) = length.filter(|_| response.status().is_success()) {
         distribution_bytes(bytes, length, &[]);
+        let seconds = started.elapsed().as_secs_f64();
+        if seconds > 0.0 {
+            // Bytes per second; Sentry has no rate unit.
+            distribution(
+                "import.upload.speed",
+                length as f64 / seconds,
+                Unit::Byte,
+                &[],
+            );
+        }
+    } else if !response.status().is_success() {
+        // A dropped connection or a refused file: the duration alone hides it.
+        count(
+            "import.upload.failed",
+            &[("status", response.status().as_str())],
+        );
     }
     response
 }
@@ -865,6 +973,19 @@ impl<'a> Word<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_upload_counts_until_it_ends_or_its_connection_drops() {
+        // Other tests may upload at the same time: compare with the start.
+        let before = uploads_in_progress();
+        let finished = UploadInProgress::start();
+        let dropped = UploadInProgress::start();
+        assert!(uploads_in_progress() >= before + 2);
+        drop(finished);
+        // A future cancelled mid-upload drops its guard the same way.
+        std::mem::drop(dropped);
+        assert!(uploads_in_progress() <= before + 1);
+    }
     use axum::Router;
     use axum::body::Body;
     use axum::middleware;

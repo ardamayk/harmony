@@ -40,6 +40,14 @@ export function recordClientMetric(
 	}
 }
 
+/** Time from now to the frame after the next one, such as a dialog appearing. */
+export function recordUntilPainted(name: string) {
+	const started = performance.now();
+	requestAnimationFrame(() =>
+		setTimeout(() => recordClientMetric(name, performance.now() - started)),
+	);
+}
+
 /** A Music Server call's route and how long it took, as the client saw it. */
 export function apiRequestTiming(entry: {
 	name: string;

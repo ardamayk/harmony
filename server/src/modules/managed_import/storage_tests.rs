@@ -462,3 +462,57 @@ fn slugs_like_go() {
         format!("{}abc", "abc-".repeat(19))
     );
 }
+
+#[test]
+fn an_upload_span_splits_its_time_into_network_disk_and_hashing() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = storage_in(dir.path());
+    let options = sentry::ClientOptions::new().traces_sample_rate(1.0);
+    let envelopes = sentry::test::with_captured_envelopes_options(
+        || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let transaction = sentry::start_transaction(sentry::TransactionContext::new(
+                "PUT /api/v1/imports/{import_id}/file",
+                "http.server",
+            ));
+            sentry::configure_scope(|scope| scope.set_span(Some(transaction.clone().into())));
+            runtime
+                .block_on(storage.stage_upload(body(vec![b"abc", b"def"]), 6))
+                .unwrap();
+            transaction.finish();
+        },
+        options,
+    );
+    let spans = envelopes
+        .iter()
+        .flat_map(|envelope| envelope.items())
+        .find_map(|item| match item {
+            sentry::protocol::EnvelopeItem::Transaction(transaction) => {
+                Some(transaction.spans.clone())
+            }
+            _ => None,
+        })
+        .unwrap();
+    let ops: Vec<_> = spans.iter().filter_map(|span| span.op.as_deref()).collect();
+    assert_eq!(
+        ops,
+        [
+            "upload.network",
+            "upload.space_check",
+            "upload.disk",
+            "upload.hash",
+            "import.upload.stage"
+        ]
+    );
+    let stage = &spans[4];
+    assert_eq!(stage.data["upload.outcome"], "ok");
+    assert_eq!(stage.data["upload.bytes"], 6);
+    assert!(
+        spans[..4]
+            .iter()
+            .all(|step| step.parent_span_id == Some(stage.span_id))
+    );
+}

@@ -133,6 +133,8 @@ async fn advertises_only_documented_capabilities() {
     let (status, _, body) = send(&router, request).await;
     assert_eq!(status, StatusCode::OK);
     let health: Value = serde_json::from_slice(&body).unwrap();
+    // The deploy script reads this before restarting the server.
+    assert_eq!(health["uploadsInProgress"], 0);
     let advertised: Vec<&str> = health["capabilities"]
         .as_array()
         .unwrap()

@@ -2945,6 +2945,13 @@ components:
             so an operator can see what the installation supports.
         externalSource:
           $ref: "#/components/schemas/ExternalSourceInfo"
+        uploadsInProgress:
+          type: integer
+          minimum: 0
+          description: >-
+            Managed Import uploads whose body is still arriving. A deploy
+            waits until this is 0, because a restart cancels them. Absent on
+            the Guest Listener.
     ExternalSourceInfo:
       type: object
       required: [name]

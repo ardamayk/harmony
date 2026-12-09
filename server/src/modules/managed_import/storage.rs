@@ -432,7 +432,12 @@ impl Storage {
         let mut failure: Option<Error> = None;
         let mut interrupted = false;
         let mut over_limit = false;
-        while let Some(chunk) = body.next().await {
+        let mut phases = crate::observability::UploadPhases::start();
+        loop {
+            let waited = std::time::Instant::now();
+            let next = body.next().await;
+            phases.network(waited.elapsed());
+            let Some(chunk) = next else { break };
             let chunk = match chunk {
                 Ok(chunk) => chunk,
                 Err(error) => {
@@ -457,10 +462,13 @@ impl Storage {
                     probe = remaining;
                 }
                 let probe = probe.max(chunk.len() as i64);
-                if let Err(error) = self.preflight(Requirement {
+                let space = std::time::Instant::now();
+                let preflight = self.preflight(Requirement {
                     selected_bytes: probe,
                     temporary_bytes: 0,
-                }) {
+                });
+                phases.space += space.elapsed();
+                if let Err(error) = preflight {
                     failure = Some(error);
                     break;
                 }
@@ -468,22 +476,35 @@ impl Storage {
                 since_check = 0;
             }
             use tokio::io::AsyncWriteExt;
-            if let Err(error) = file.write_all(&chunk).await {
+            let disk = std::time::Instant::now();
+            let wrote = file.write_all(&chunk).await;
+            phases.disk += disk.elapsed();
+            if let Err(error) = wrote {
                 failure = Some(io("write Managed Import staging file", error));
                 break;
             }
+            let hash = std::time::Instant::now();
             hasher.update(&chunk);
+            phases.hash += hash.elapsed();
             written += chunk.len() as i64;
             since_check += chunk.len() as i64;
         }
         use tokio::io::AsyncWriteExt;
+        let flush = std::time::Instant::now();
         let close = file
             .flush()
             .await
             .err()
             .map(|error| io("close Managed Import staging file", error));
         drop(file);
+        phases.disk += flush.elapsed();
         let short = content_length >= 0 && written < content_length;
+        let outcome = if over_limit || failure.is_some() || close.is_some() || short {
+            "failed"
+        } else {
+            "ok"
+        };
+        phases.finish(written.max(0) as u64, outcome);
         if over_limit || failure.is_some() || close.is_some() || short {
             let removed = remove_rooted_file(&root, &relative, "Managed Import staging file").err();
             if over_limit {

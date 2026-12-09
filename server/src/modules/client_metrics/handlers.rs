@@ -34,6 +34,9 @@ const KNOWN_METRICS: &[(&str, bool)] = &[
     ("client.image.load", true),
     ("client.frame.long", true),
     ("client.api.request", true),
+    ("client.import.dialog_open", true),
+    ("client.import.upload", true),
+    ("client.import.stalled", true),
 ];
 
 #[derive(Deserialize)]

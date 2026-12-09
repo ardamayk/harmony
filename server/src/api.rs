@@ -88,6 +88,10 @@ pub struct HealthResponse {
     /// Present only with `external-source.v1`.
     #[serde(skip_serializing_if = "Option::is_none")]
     external_source: Option<ExternalSourceInfo>,
+    /// Managed Import uploads still arriving; the deploy script waits for
+    /// them. Not on the Guest Listener.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uploads_in_progress: Option<usize>,
 }
 
 /// What the clients show of the External Source (ADR 0032).
@@ -120,6 +124,7 @@ pub async fn get_health(State(state): State<AppState>) -> Json<HealthResponse> {
             .map(|source| ExternalSourceInfo {
                 name: source.name.clone(),
             }),
+        uploads_in_progress: Some(crate::observability::uploads_in_progress()),
     })
 }
 
@@ -132,6 +137,7 @@ pub async fn get_guest_health(State(state): State<AppState>) -> Json<HealthRespo
         capabilities: guest_capabilities(&state.dependencies),
         dependencies: Vec::new(),
         external_source: None,
+        uploads_in_progress: None,
     })
 }
 
