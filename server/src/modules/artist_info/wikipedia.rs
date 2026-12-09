@@ -154,13 +154,15 @@ fn credited_artist(groups: &Value, name: &str) -> Option<String> {
         .as_array()?
         .iter()
         .flat_map(|group| group["artist-credit"].as_array().into_iter().flatten())
-        .map(|credit| &credit["artist"])
-        .find(|artist| {
-            artist["name"]
-                .as_str()
-                .is_some_and(|found| same_name(found, name))
+        // The credit keeps the name printed on the Album when MusicBrainz has
+        // since renamed the Artist ("Miley Cyrus" credited, Artist "MILEY").
+        .find(|credit| {
+            [&credit["name"], &credit["artist"]["name"]]
+                .iter()
+                .filter_map(|found| found.as_str())
+                .any(|found| same_name(found, name))
         })
-        .and_then(|artist| artist["id"].as_str())
+        .and_then(|credit| credit["artist"]["id"].as_str())
         .map(str::to_owned)
 }
 
@@ -231,6 +233,13 @@ mod tests {
             Some("mbid-1")
         );
         assert_eq!(credited_artist(&groups, "Nobody"), None);
+        let renamed = json!({"release-groups": [
+            {"artist-credit": [{"name": "Miley Cyrus", "artist": {"id": "mbid-2", "name": "MILEY"}}]}
+        ]});
+        assert_eq!(
+            credited_artist(&renamed, "Miley Cyrus").as_deref(),
+            Some("mbid-2")
+        );
     }
 
     #[test]
