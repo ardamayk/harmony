@@ -656,13 +656,11 @@ fn resolve_mpv_binary() -> PathBuf {
     if let Some(binary) = std::env::var_os("EARTHLY_AUDIO_MPV_PATH") {
         return PathBuf::from(binary);
     }
+    let mut candidates = Vec::new();
     match std::env::current_exe() {
         Ok(executable) => {
             if let Some(directory) = executable.parent() {
-                let packaged_binary = directory.join(MPV_EXECUTABLE);
-                if packaged_binary.is_file() {
-                    return packaged_binary;
-                }
+                candidates.push(directory.join(MPV_EXECUTABLE));
             } else {
                 eprintln!("Packaged mpv lookup failed: current executable has no parent path.");
             }
@@ -671,13 +669,17 @@ fn resolve_mpv_binary() -> PathBuf {
             eprintln!("Packaged mpv lookup failed: current executable is unknown: {error}")
         }
     }
-    let development_binary = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("binaries")
-        .join(MPV_EXECUTABLE);
-    if development_binary.is_file() {
-        return development_binary;
-    }
-    PathBuf::from(SYSTEM_MPV)
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("binaries")
+            .join(MPV_EXECUTABLE),
+    );
+    // On Linux a staged copy of the distribution's mpv stops loading once the
+    // distribution upgrades its libraries; the system mpv still runs then.
+    candidates
+        .into_iter()
+        .find(|binary| binary.is_file() && (cfg!(windows) || probe_mpv_binary(binary).pinned))
+        .unwrap_or_else(|| PathBuf::from(SYSTEM_MPV))
 }
 
 impl MpvProcessAdapter for RealMpvProcess {
