@@ -252,9 +252,16 @@ impl HttpBridge {
                     "Desktop HTTP transport could not be initialized.",
                 )
             })?;
+        // mpv opens a Track with several range requests at once; over HTTP/2
+        // they share one warm connection instead of each paying a TCP and TLS
+        // handshake to a remote Music Server.
         let streaming_client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(3))
             .redirect(Policy::none())
+            .http2_adaptive_window(true)
+            .http2_keep_alive_interval(Duration::from_secs(30))
+            .http2_keep_alive_while_idle(true)
+            .pool_idle_timeout(None)
             .build()
             .map_err(|_| {
                 ConnectionError::new(

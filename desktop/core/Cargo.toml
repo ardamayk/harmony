@@ -19,7 +19,7 @@ cap-fs-ext = "=4.0.2"
 futures-util = "=0.3.34"
 getrandom = "=0.4.3"
 libc = "=0.2.189"
-reqwest = { version = "=0.13.4", default-features = false, features = ["json", "rustls", "stream"] }
+reqwest = { version = "=0.13.4", default-features = false, features = ["http2", "json", "rustls", "stream"] }
 # Opt-in panic, error, trace and metric reporting to the owner's own Sentry
 # (ADR 0033); nothing starts without SENTRY_DSN. rustls only, no native-tls.
 sentry = { version = "=0.49.3", default-features = false, features = ["backtrace", "contexts", "metrics", "panic", "reqwest", "rustls"] }
