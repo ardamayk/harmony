@@ -1,5 +1,5 @@
 import type { Track, TrackList } from "@repo/api-client";
-import { getTrackGenreNames } from "@repo/ui";
+import { getTrackGenreNames } from "#/lib/library-display";
 
 type GenreSummary = {
 	name: string;

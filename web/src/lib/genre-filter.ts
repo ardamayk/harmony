@@ -1,5 +1,5 @@
 import type { Track } from "@repo/api-client";
-import { getTrackGenreNames } from "@repo/ui";
+import { getTrackGenreNames } from "./library-display";
 
 export function trackHasGenre(track: Track, genre: string): boolean {
 	const target = genre.toLowerCase();

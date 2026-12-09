@@ -61,7 +61,7 @@ import {
 	EXTERNAL_PLAYBACK_STALE_MS,
 	externalPlaybackQueryOptions,
 } from "#/lib/external-playback-query";
-import { getTrackArtistName } from "@repo/ui";
+import { getTrackArtistName } from "#/lib/library-display";
 import { libraryQueryKeys } from "#/lib/library-query-keys";
 import { cn } from "#/lib/utils";
 
