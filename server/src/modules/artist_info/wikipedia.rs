@@ -109,7 +109,7 @@ async fn musicbrainz_artist(
             return Ok(Some(mbid));
         }
     }
-    let query = format!("artist:{}", phrase(name));
+    let query = format!("artist:{0} OR alias:{0}", phrase(name));
     let artists = musicbrainz(
         client,
         pacer,
@@ -167,19 +167,39 @@ fn credited_artist(groups: &Value, name: &str) -> Option<String> {
 }
 
 /// Without an Album to go by, a name is trusted only when exactly one
-/// MusicBrainz Artist matches it with full score.
+/// MusicBrainz Artist matches it with full score. Only when none does is an
+/// alias ("Puff Daddy" for Diddy) tried, on the same one-match terms: many
+/// Artists list a common name ("Ghost") among their aliases.
 fn only_exact_artist(artists: &Value, name: &str) -> Option<String> {
-    let mut exact = artists["artists"].as_array()?.iter().filter(|artist| {
-        artist["score"].as_i64() == Some(100)
-            && artist["name"]
-                .as_str()
-                .is_some_and(|found| same_name(found, name))
-    });
-    let only = exact.next()?;
-    if exact.next().is_some() {
-        return None;
+    let artists = artists["artists"].as_array()?;
+    let by_name: Vec<&Value> = artists
+        .iter()
+        .filter(|artist| {
+            artist["score"].as_i64() == Some(100)
+                && artist["name"]
+                    .as_str()
+                    .is_some_and(|found| same_name(found, name))
+        })
+        .collect();
+    let matches = if by_name.is_empty() {
+        artists
+            .iter()
+            .filter(|artist| {
+                artist["aliases"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|alias| alias["name"].as_str())
+                    .any(|found| same_name(found, name))
+            })
+            .collect()
+    } else {
+        by_name
+    };
+    match matches.as_slice() {
+        [only] => only["id"].as_str().map(str::to_owned),
+        _ => None,
     }
-    only["id"].as_str().map(str::to_owned)
 }
 
 fn wikidata_entity(artist: &Value) -> Option<String> {
@@ -255,6 +275,29 @@ mod tests {
             {"id": "b", "name": "Nirvana", "score": 100}
         ]});
         assert_eq!(only_exact_artist(&two, "Nirvana"), None);
+        let alias = json!({"artists": [
+            {"id": "x", "name": "Puff Daddy & the Family", "score": 100,
+             "aliases": [{"name": "Puff Daddy and the Family"}]},
+            {"id": "d", "name": "Diddy", "score": 69,
+             "aliases": [{"name": "P. Diddy"}, {"name": "Puff Daddy"}]}
+        ]});
+        assert_eq!(
+            only_exact_artist(&alias, "puff daddy").as_deref(),
+            Some("d")
+        );
+        let name_first = json!({"artists": [
+            {"id": "a", "name": "Ghost", "score": 100},
+            {"id": "b", "name": "DJ Ghost", "score": 86, "aliases": [{"name": "Ghost"}]}
+        ]});
+        assert_eq!(
+            only_exact_artist(&name_first, "Ghost").as_deref(),
+            Some("a")
+        );
+        let two_aliases = json!({"artists": [
+            {"id": "b", "name": "DJ Ghost", "score": 86, "aliases": [{"name": "Ghost"}]},
+            {"id": "c", "name": "Ghost Avenue", "score": 83, "aliases": [{"name": "Ghost"}]}
+        ]});
+        assert_eq!(only_exact_artist(&two_aliases, "Ghost"), None);
     }
 
     #[test]
