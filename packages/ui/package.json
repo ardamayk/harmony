@@ -7,10 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./guest-access": "./src/layout/guest-access.ts",
-    "./layout": "./src/layout/index.ts",
     "./playback/playlist-query-keys": "./src/playback/playlist-query-keys.ts",
-    "./playback/testing": "./src/playback/testing/index.ts",
-    "./widgets": "./src/widgets/index.ts"
+    "./playback/testing": "./src/playback/testing/index.ts"
   },
   "scripts": {
     "test": "vp test",

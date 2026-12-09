@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-	clampPanelSizes,
-	deriveShellLayout,
-	normalizeLayout,
-} from "../widgets/layout-utils";
+import { clampPanelSizes, normalizeLayout } from "../widgets/layout-utils";
 import { defaultLayout } from "../widgets/types";
 
 describe("layout utils", () => {
@@ -27,30 +23,5 @@ describe("layout utils", () => {
 		const result = clampPanelSizes([5, 70, 25], { left: true, right: false });
 		expect(result[0]).toBe(5);
 		expect(result[0] + result[1] + result[2]).toBeCloseTo(100, 0);
-	});
-
-	it("derives resizable layout around the fixed nav panel", () => {
-		const result = deriveShellLayout(defaultLayout);
-
-		expect(result.navPanel).toBe("left");
-		expect(result.queuePanel).toBe("right");
-		expect(result.leftVisible).toBe(false);
-		expect(result.rightVisible).toBe(true);
-		expect(result.visibleResizableLayout).toEqual({ main: 64.1, right: 35.9 });
-		expect(result.toPanelSizes({ main: 64.1, right: 35.9 })).toEqual([
-			22, 50, 28,
-		]);
-	});
-
-	it("folds a collapsed queue panel into the main resizable panel", () => {
-		const result = deriveShellLayout({
-			...defaultLayout,
-			collapsed: { left: false, right: true },
-			sizes: [22, 73, 5],
-		});
-
-		expect(result.rightVisible).toBe(false);
-		expect(result.visibleResizableLayout).toEqual({ main: 100 });
-		expect(result.toPanelSizes({ main: 100 })).toEqual([22, 73, 5]);
 	});
 });

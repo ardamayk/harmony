@@ -12,8 +12,6 @@ export type WidgetDefinition = {
 	component: ComponentType;
 };
 
-export type WidgetPlacement = "left" | "right" | "main";
-
 export const defaultLayout: LayoutPreferences = {
 	sidebarPosition: "left",
 	panels: {

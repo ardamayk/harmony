@@ -4,9 +4,7 @@ import {
 	createBrowserPlaybackTelemetry,
 	createFallbackPlaybackTelemetry,
 	derivePlaybackTelemetryStatus,
-	deriveReplayGainAvailability,
 	describePlaybackTelemetry,
-	mergeProcessingState,
 	type PlaybackTelemetry,
 } from "./telemetry";
 
@@ -186,26 +184,6 @@ describe("describePlaybackTelemetry", () => {
 	});
 });
 
-describe("deriveReplayGainAvailability", () => {
-	it("identifies Track fallback when Album metadata is unavailable", () => {
-		expect(
-			deriveReplayGainAvailability(
-				{
-					trackGainDb: -7.25,
-					trackPeak: 0.9,
-					albumGainDb: null,
-					albumPeak: null,
-				},
-				"track-fallback",
-			),
-		).toEqual({
-			isTrackAvailable: true,
-			isAlbumAvailable: false,
-			isUsingTrackFallback: true,
-		});
-	});
-});
-
 describe("createBrowserPlaybackTelemetry", () => {
 	it("uses source metadata without inventing decoder or DAC observations", () => {
 		const track = {
@@ -285,34 +263,6 @@ describe("createFallbackPlaybackTelemetry", () => {
 			codec: "OGG",
 			bitrateKbps: 256,
 		});
-	});
-});
-
-describe("mergeProcessingState", () => {
-	it("projects the effective processing state without changing the observed path", () => {
-		const telemetry = mergeProcessingState(MATCHED_TELEMETRY, {
-			profile: "processed",
-			softwareVolume: 0.4,
-			replayGainMode: "album",
-			effectiveReplayGainMode: "track-fallback",
-			replayGainPreference: "album",
-			equalizer: {
-				isEnabled: true,
-				preset: "custom",
-				gainsDb: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-			},
-			effectiveAudioFilters: ["equalizer=f=31.25:t=q:w=1:g=3"],
-			transitionNotice: null,
-		});
-
-		expect(telemetry.processing).toEqual({
-			profile: "processed",
-			softwareVolume: 0.4,
-			replayGainMode: "album",
-			effectiveReplayGainMode: "track-fallback",
-			isEqualizerEnabled: true,
-		});
-		expect(telemetry.system).toEqual(MATCHED_TELEMETRY.system);
 	});
 });
 
