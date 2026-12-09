@@ -42,6 +42,9 @@ export default defineConfig({
 			{ name: "shadcn", specifier: "@shadcn/lint" },
 		],
 		rules: {
+			// Flags the `let cancelled` an effect's cleanup sets, the usual way to
+			// drop a late async answer.
+			"react/immutability": "off",
 			"shadcn/no-arbitrary-values": "warn",
 			"shadcn/no-raw-colors": "warn",
 			// Range-input and equalizer styling needs ::-webkit-slider-* and

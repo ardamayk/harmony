@@ -40,7 +40,7 @@ export function useFavoriteRadioStations() {
 			stations.data?.items.some(
 				(station) => station.id === stationId && station.isFavorite,
 			) ?? false,
-		[stations.data?.items],
+		[stations.data],
 	);
 
 	const toggleStationFavorite = useCallback(

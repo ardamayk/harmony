@@ -148,7 +148,7 @@ describe("LibrarySearchDialog", () => {
 		renderDialog();
 		const listbox = screen.getByRole("listbox", { name: "Search results" });
 		expect(listbox.textContent).toBe("");
-		expect(listbox.firstElementChild?.className).not.toMatch(/p-3/);
+		expect(listbox.firstElementChild?.className).not.toMatch(/\bp-3\b/);
 		expect(screen.queryByText(/Type to search/)).toBeNull();
 	});
 
