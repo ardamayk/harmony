@@ -30,8 +30,7 @@ job; no extra CI wiring is needed.
 
 `web/e2e/fixtures/managed-import-audio.ts` builds Strict Import Profile MP3
 files in Node: an ID3v2.4 tag with every required identity frame plus an
-embedded PNG front cover, followed by the same MPEG-2 Layer III frames as
-`server/internal/testutil/mp3.go`. Options omit frames or artwork to produce
+embedded PNG front cover, followed by fixed MPEG-2 Layer III frames. Options omit frames or artwork to produce
 rejected files, and add `TXXX` frames to vary the full-file hash.
 
 Every run uses a unique run identifier in Artist, Album, and Track titles, so

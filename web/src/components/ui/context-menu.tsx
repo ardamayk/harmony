@@ -3,9 +3,6 @@ import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu
 import {
 	DropdownMenuItem,
 	DropdownMenuSeparator,
-	DropdownMenuSub,
-	DropdownMenuSubContent,
-	DropdownMenuSubTrigger,
 	menuContentClass,
 } from "#/components/ui/dropdown-menu.tsx";
 import { cn } from "#/lib/utils.ts";
@@ -54,17 +51,11 @@ function ContextMenuContent({
 // Base UI's ContextMenu reuses the Menu parts below its root and trigger.
 const ContextMenuItem = DropdownMenuItem;
 const ContextMenuSeparator = DropdownMenuSeparator;
-const ContextMenuSub = DropdownMenuSub;
-const ContextMenuSubTrigger = DropdownMenuSubTrigger;
-const ContextMenuSubContent = DropdownMenuSubContent;
 
 export {
 	ContextMenu,
 	ContextMenuContent,
 	ContextMenuItem,
 	ContextMenuSeparator,
-	ContextMenuSub,
-	ContextMenuSubContent,
-	ContextMenuSubTrigger,
 	ContextMenuTrigger,
 };

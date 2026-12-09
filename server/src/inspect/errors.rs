@@ -196,10 +196,6 @@ impl Failure {
             .map(|error| error.field.clone())
             .collect()
     }
-
-    pub fn has_code(&self, code: Code) -> bool {
-        self.inspection_errors().any(|error| error.code == code)
-    }
 }
 
 impl fmt::Display for Failure {
@@ -215,10 +211,6 @@ impl fmt::Display for Failure {
 }
 
 impl std::error::Error for Failure {}
-
-pub fn err_of<T>(result: &Result<T>) -> Option<Failure> {
-    result.as_ref().err().cloned()
-}
 
 pub const INVALID_ARTWORK_WARNING: &str =
     "Embedded artwork is invalid; choose another cover or continue without artwork";

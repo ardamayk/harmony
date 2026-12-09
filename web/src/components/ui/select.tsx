@@ -6,10 +6,6 @@ import { cn } from "#/lib/utils.ts";
 
 const Select = SelectPrimitive.Root;
 
-function SelectGroup({ ...props }: SelectPrimitive.Group.Props) {
-	return <SelectPrimitive.Group data-slot="select-group" {...props} />;
-}
-
 function SelectValue({ ...props }: SelectPrimitive.Value.Props) {
 	return <SelectPrimitive.Value data-slot="select-value" {...props} />;
 }
@@ -81,19 +77,6 @@ function SelectContent({
 	);
 }
 
-function SelectLabel({
-	className,
-	...props
-}: SelectPrimitive.GroupLabel.Props) {
-	return (
-		<SelectPrimitive.GroupLabel
-			data-slot="select-label"
-			className={cn("px-2 py-2 text-xs text-muted-foreground", className)}
-			{...props}
-		/>
-	);
-}
-
 function SelectItem({
 	className,
 	children,
@@ -122,19 +105,6 @@ function SelectItem({
 				<CheckIcon className="size-4" />
 			</SelectPrimitive.ItemIndicator>
 		</SelectPrimitive.Item>
-	);
-}
-
-function SelectSeparator({
-	className,
-	...props
-}: SelectPrimitive.Separator.Props) {
-	return (
-		<SelectPrimitive.Separator
-			data-slot="select-separator"
-			className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
-			{...props}
-		/>
 	);
 }
 
@@ -177,12 +147,9 @@ function SelectScrollDownButton({
 export {
 	Select,
 	SelectContent,
-	SelectGroup,
 	SelectItem,
-	SelectLabel,
 	SelectScrollDownButton,
 	SelectScrollUpButton,
-	SelectSeparator,
 	SelectTrigger,
 	SelectValue,
 };

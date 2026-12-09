@@ -1514,11 +1514,6 @@ export const zImportRadioStationResponse = zRadioStation;
 /**
  * Radio preview stream
  */
-export const zPreviewRadioStationResponse = z.string();
-
-/**
- * Radio preview stream
- */
 export const zStreamRadioPreviewResponse = z.string();
 
 /**

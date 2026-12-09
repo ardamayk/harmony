@@ -147,7 +147,7 @@ export function estimateClockOffset(samples: ClockSample[]): number | null {
 	return best.serverTimeMs - (best.sentAtMs + best.receivedAtMs) / 2;
 }
 
-function isAudible(status: PlaybackStatus): boolean {
+export function isAudible(status: PlaybackStatus): boolean {
 	return status === "playing" || status === "reconnecting";
 }
 

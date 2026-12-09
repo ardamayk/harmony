@@ -206,12 +206,6 @@ export function getMediaProxyBaseUrl(): string {
 	return mediaProxyBaseUrl;
 }
 
-export async function listenForServerConnectionChanges(
-	callback: (connection: ConnectionCheck) => void,
-): Promise<Unlisten> {
-	return listen<ConnectionCheck>(DESKTOP_EVENTS.connectionChanged, callback);
-}
-
 export async function listenForQueueEvents(
 	onEvent: (event: QueueEvent) => void,
 	onError: (error: Error) => void,

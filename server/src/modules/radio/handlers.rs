@@ -48,7 +48,6 @@ pub fn routes() -> Router<AppState> {
                 observability::timed("radio.import.duration", request, next)
             })),
         )
-        .route("/api/v1/radio/preview", post(preview_station_stream))
         .route(
             "/api/v1/radio/preview/{station_uuid}/stream",
             get(stream_preview),
@@ -246,31 +245,6 @@ fn stream_request<'a>(
         query,
         range: headers.get(header::RANGE).cloned(),
     }
-}
-
-async fn preview_station_stream(
-    State(state): State<AppState>,
-    uri: OriginalUri,
-    query: GoQuery,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    let body: ImportRequest = match gojson::decode_body(&body, "invalid JSON body") {
-        Ok(body) => body,
-        Err(error) => return error.into_response(),
-    };
-    let result = match import_result(&state.radio, body).await {
-        Ok(result) => result,
-        Err(error) => return ApiError::bad_request(error).into_response(),
-    };
-    state
-        .radio
-        .proxy
-        .stream(
-            stream_request(&uri, &query, &headers),
-            &preview_station(result),
-        )
-        .await
 }
 
 async fn stream_preview(

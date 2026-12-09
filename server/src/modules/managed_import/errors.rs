@@ -231,15 +231,6 @@ impl From<sqlx::Error> for Error {
     }
 }
 
-/// Joins an optional extra failure onto a result's error.
-pub fn also<T>(result: Result<T>, extra: Option<Error>) -> Result<T> {
-    match (result, extra) {
-        (result, None) => result,
-        (Ok(_), Some(extra)) => Err(extra),
-        (Err(error), Some(extra)) => Err(Error::join([Some(error), Some(extra)]).unwrap()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

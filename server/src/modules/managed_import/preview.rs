@@ -10,7 +10,6 @@ use sqlx::SqliteConnection;
 
 /// The current state of a Managed Track (`replacementTarget`). Track
 /// Replacement reads the remaining fields.
-#[allow(dead_code)]
 #[derive(Clone, Debug, Default)]
 pub struct TargetRow {
     pub track_id: String,
@@ -30,7 +29,6 @@ pub struct TargetRow {
     pub container: String,
     pub album: String,
     pub year: i64,
-    pub album_key: String,
     pub file_path: String,
     pub content_sha256: String,
     pub size_bytes: i64,
@@ -48,7 +46,7 @@ pub async fn read_target_row(conn: &mut SqliteConnection, track_id: &str) -> Res
         r#"SELECT tracks.title, tracks.album_id, tracks.revision, tracks.track_no, tracks.track_total, tracks.disc_no,
             tracks.disc_total, tracks.duration_ms, tracks.sample_rate_hz, tracks.bit_depth, tracks.channel_count,
             tracks.bitrate_bps, tracks.codec, tracks.container, albums.title AS album_title, albums.year,
-            albums.identity_key AS album_key, track_sources.source_kind, track_sources.file_path,
+            track_sources.source_kind, track_sources.file_path,
             track_sources.content_sha256, track_sources.size_bytes, track_sources.source_format,
             track_sources.revision AS source_revision, album_artwork.file_path AS "artwork_path?",
             album_artwork.content_sha256 AS "artwork_sha256?", album_artwork.media_type AS "artwork_type?",
@@ -89,7 +87,6 @@ pub async fn read_target_row(conn: &mut SqliteConnection, track_id: &str) -> Res
         container: row.container.unwrap_or_default(),
         album: row.album_title,
         year: row.year.unwrap_or(0),
-        album_key: row.album_key.unwrap_or_default(),
         file_path: row.file_path,
         content_sha256: row.content_sha256.unwrap_or_default(),
         size_bytes: row.size_bytes,

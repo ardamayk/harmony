@@ -123,7 +123,6 @@ pub type PlatformPathObserver = crate::wasapi::NoSystemPathObserver;
 
 pub struct CommandPipeWireObserver {
     binary: PathBuf,
-    target_node_name: Option<String>,
 }
 
 impl CommandPipeWireObserver {
@@ -132,15 +131,7 @@ impl CommandPipeWireObserver {
     }
 
     pub fn with_binary(binary: PathBuf) -> Self {
-        Self {
-            binary,
-            target_node_name: None,
-        }
-    }
-
-    pub fn for_node(mut self, node_name: impl Into<String>) -> Self {
-        self.target_node_name = Some(node_name.into());
-        self
+        Self { binary }
     }
 }
 
@@ -180,7 +171,7 @@ impl PipeWireObserver for CommandPipeWireObserver {
                 self.binary.display()
             ));
         }
-        parse_pw_dump_for_node(&output.stdout, self.target_node_name.as_deref())
+        parse_pw_dump(&output.stdout)
     }
 }
 
@@ -220,16 +211,6 @@ pub struct ProcessingObservation {
 }
 
 impl ProcessingObservation {
-    pub fn direct() -> Self {
-        Self {
-            profile: "direct".to_owned(),
-            software_volume: Some(1.0),
-            replay_gain_mode: "off".to_owned(),
-            effective_replay_gain_mode: "off".to_owned(),
-            is_equalizer_enabled: Some(false),
-        }
-    }
-
     pub fn unknown() -> Self {
         Self {
             profile: "unknown".to_owned(),
@@ -299,19 +280,10 @@ impl PlaybackTelemetry {
 }
 
 pub fn parse_pw_dump(input: &[u8]) -> Result<Option<PipeWireObservation>, String> {
-    parse_pw_dump_for_node(input, None)
-}
-
-fn parse_pw_dump_for_node(
-    input: &[u8],
-    target_node_name: Option<&str>,
-) -> Result<Option<PipeWireObservation>, String> {
     let objects: Vec<Value> = serde_json::from_slice(input)
         .map_err(|error| format!("Failed to parse pw-dump JSON: {error}"))?;
     let stream = find_earthly_audio_stream(&objects);
-    let sink = target_node_name
-        .and_then(|name| find_audio_sink(&objects, name))
-        .or_else(|| stream.and_then(|stream| find_routed_sink(&objects, stream)));
+    let sink = stream.and_then(|stream| find_routed_sink(&objects, stream));
     let device_format = sink
         .map(observed_node_format)
         .unwrap_or_else(AudioFormatObservation::unknown);
@@ -375,20 +347,6 @@ fn observed_graph_rate(objects: &[Value]) -> Option<u32> {
     })?;
     let force_rate = metadata_u32(settings, "clock.force-rate").filter(|value| *value > 0);
     force_rate.or_else(|| metadata_u32(settings, "clock.rate"))
-}
-
-fn find_audio_sink<'a>(objects: &'a [Value], node_name: &str) -> Option<&'a Value> {
-    objects.iter().find(|object| {
-        object.get("type").and_then(Value::as_str) == Some("PipeWire:Interface:Node")
-            && object
-                .pointer("/info/props/media.class")
-                .and_then(Value::as_str)
-                == Some("Audio/Sink")
-            && object
-                .pointer("/info/props/node.name")
-                .and_then(Value::as_str)
-                == Some(node_name)
-    })
 }
 
 fn find_earthly_audio_stream(objects: &[Value]) -> Option<&Value> {

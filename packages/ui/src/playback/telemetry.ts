@@ -1,10 +1,6 @@
 import type { Track } from "@repo/api-client";
 import type { PlaybackSource } from "./PlaybackEngine";
-import type {
-	EffectiveReplayGainMode,
-	ProcessingState,
-	ReplayGainMode,
-} from "./processing";
+import type { EffectiveReplayGainMode, ReplayGainMode } from "./processing";
 
 export type AudioFormatObservation = {
 	sampleRateHz: number | null;
@@ -122,23 +118,6 @@ export function createFallbackPlaybackTelemetry(
 	};
 }
 
-export function mergeProcessingState(
-	telemetry: PlaybackTelemetry,
-	state: ProcessingState | null,
-): PlaybackTelemetry {
-	if (!state) return telemetry;
-	return {
-		...telemetry,
-		processing: {
-			profile: state.profile,
-			softwareVolume: state.softwareVolume,
-			replayGainMode: state.replayGainMode,
-			effectiveReplayGainMode: state.effectiveReplayGainMode,
-			isEqualizerEnabled: state.equalizer.isEnabled,
-		},
-	};
-}
-
 export function formatTelemetryStatus(status: PlaybackTelemetryStatus) {
 	switch (status) {
 		case "format-matched":
@@ -161,19 +140,6 @@ export function describePlaybackTelemetry(
 		system: describeSystem(telemetry),
 		device: describeDevice(telemetry),
 		processing: describeProcessing(telemetry),
-	};
-}
-
-export function deriveReplayGainAvailability(
-	metadata: Track["replayGain"] | undefined,
-	effectiveMode: EffectiveReplayGainMode,
-): ReplayGainAvailability {
-	const isTrackAvailable = metadata?.trackGainDb != null;
-	const isAlbumAvailable = metadata?.albumGainDb != null;
-	return {
-		isTrackAvailable,
-		isAlbumAvailable,
-		isUsingTrackFallback: effectiveMode === "track-fallback",
 	};
 }
 

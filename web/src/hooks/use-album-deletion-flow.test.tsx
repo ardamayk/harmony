@@ -21,7 +21,8 @@ vi.mock("#/lib/api", () => ({
 	},
 }));
 
-vi.mock("@repo/ui", () => ({
+vi.mock("@repo/ui", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@repo/ui")>()),
 	usePlayback: () => ({
 		currentTrack: currentTrackId ? { id: currentTrackId } : null,
 		clearQueue,

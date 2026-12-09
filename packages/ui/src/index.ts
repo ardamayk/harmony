@@ -53,7 +53,6 @@ export type {
 	ReplayGainMode,
 	ReplayGainPreference,
 } from "./playback/processing";
-export { EQ_FREQUENCIES_HZ } from "./playback/processing";
 export type {
 	AudioFormatObservation,
 	PlaybackTelemetry,
@@ -65,10 +64,8 @@ export {
 	createBrowserPlaybackTelemetry,
 	createFallbackPlaybackTelemetry,
 	derivePlaybackTelemetryStatus,
-	deriveReplayGainAvailability,
 	describePlaybackTelemetry,
 	formatTelemetryStatus,
-	mergeProcessingState,
 } from "./playback/telemetry";
 export {
 	buildTrackDetailRows,
