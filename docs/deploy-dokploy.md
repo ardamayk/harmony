@@ -107,19 +107,14 @@ The Music Server's sign-in faces the internet directly. A gate in front, such as
 - The Web Client shows its sign-in screen. On a phone, sign in again in the installed PWA.
 - The Desktop Client: in Settings → Music Server, test the connection, then enter the username and password it asks for. They are saved as an encrypted `Authorization: Basic` header; saving replaces the headers saved before, such as Cloudflare Access ones.
 
-## Move the existing production server
+## Automatic deploys
 
-The current production server runs from `/opt/harmony` with Docker Compose (`network_mode: host`, named volume `app-data` at `/data`), a server-local `harmony-auto-deploy.timer` that pulls the image every 5 minutes, and a tunnel hostname pointing at `localhost:8090`. Work through this in order.
+Production follows `main`: `harmony-auto-deploy.timer`, a systemd timer on the server, runs `/usr/local/sbin/harmony-auto-deploy` every 5 minutes. The script:
 
-- [ ] Pick a quiet time. **Stopping or restarting the server cancels an active Managed Import**; check that nothing is uploading or importing.
-- [ ] Stop automatic deploys: `sudo systemctl disable --now harmony-auto-deploy.timer`.
-- [ ] Note the settings in `/opt/harmony/.env` and `docker-compose.override.yml`; they move into the Dokploy environment.
-- [ ] Stop the stack (`docker compose stop server` in `/opt/harmony`) and back up the whole volume, `app.db*` and `managed/`, with the commands under [Back up and roll back](../README.md#back-up-and-roll-back). Copy the archive to another machine. The music is several gigabytes, so this takes minutes.
-- [ ] Find the volume's real name with `docker volume ls`; Compose prefixes it with the project name.
-- [ ] Create `harmony` in Dokploy as above, with previews off. For `/data`, either mount the old volume by that name, which keeps the data where it is, or mount a new volume and copy the backup into it before the first start.
-- [ ] Deploy `harmony` and check `/api/v1/health` through Dokploy's domain.
-- [ ] Point the production (and guest) hostnames at Traefik: with plain DNS, replace their tunnel records with DNS-only `A` records to the server; behind the tunnel, route them to `http://localhost:80`.
-- [ ] Sign in from the Web Client, check that the library and its music are there, and set up the Desktop Clients as above.
-- [ ] Remove the Compose stack only when the new one has run for a while (`docker compose down` without `-v` keeps the volume). Keep the backup.
+1. Pulls `ghcr.io/ardamayk/harmony-server:main`, which CI publishes only once it passes on `main`, and stops if the running `harmony` container already has that image.
+2. Waits for a later run while a Managed Import is open (a batch or job updated in the last 20 minutes), because a restart cancels it.
+3. Refuses to deploy with less than 2 GiB free.
+4. Backs up `app.db` with SQLite's online backup to `/opt/harmony/backups/harmony-db-<time>.tar.gz` and keeps the newest 5; migrations are never undone.
+5. Asks Dokploy to redeploy `harmony` through `POST /api/application.deploy`, with the API key in `/etc/harmony/dokploy-api-key`. Dokploy pulls the image again.
 
-From now on Dokploy deploys production. To keep following `main`, redeploy `harmony` when a new `:main` image is published, through Dokploy's deploy webhook or its `application.deploy` API; Dokploy pulls the image again on every deploy. Check for an active import first, as the old timer did: a restart cancels it.
+So a push to `main` reaches production within about 5 minutes of the server image's build. A `harmony` service scaled to 0 by hand stays stopped. To pause deploys, `sudo systemctl stop harmony-auto-deploy.timer`; `journalctl -u harmony-auto-deploy.service` shows what each run did. The script lives only on the server: change it there.
