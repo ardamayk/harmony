@@ -4,8 +4,8 @@
 > below with a small total/p50/p95 summary from existing HTTP correctness tests.
 > The 50,000-Track workload, dedicated browser timing, hardware/raw-data reports and
 > latency acceptance gates are no longer required. Functional/quality requirements
-> remain; browser coverage uses the ordinary integration suite. See
-> [current timing checks](../../testing/library-search-performance.md).
+> remain; browser coverage uses the ordinary integration suite
+> (`web/e2e/library-search.spec.ts`).
 
 ## Problem Statement
 

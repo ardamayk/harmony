@@ -18,6 +18,10 @@ mobile/                           ← parked plan for a native iPhone client; ph
 
 Run everything through `mise run <task>` (`mise tasks` lists them). TypeScript tooling is Node + pnpm + Vite+ (`vp`: Oxlint, Oxfmt, Vitest); run it as `vp check`, `vp test` inside mise, which puts `node_modules/.bin` on `PATH`. Bun is not used; see ADR 0026.
 
+## UI design rules
+
+Before changing Tailwind classes or CSS in `web/src` or `packages/ui/src`, load the `ui-design-new` skill and read `docs/design-rules.md`, the project's values for it; stay within both. `web/src/design-rules.test.ts` enforces the radius and token rules; fix the code, not the check. `docs/design-rules.md` is reference only: agents do not edit it; a pattern it does not cover goes to the maintainer first. The Web and Desktop Clients behave alike: a UI fix is checked in both.
+
 ## Music Server modules
 
 `server/src/modules/<module>/` is one Rust module per domain, layered:
