@@ -4,7 +4,8 @@ import { cn } from "#/lib/utils.ts";
 
 function Progress({ className, ...props }: ProgressPrimitive.Root.Props) {
 	return (
-		<ProgressPrimitive.Root data-slot="progress" {...props}>
+		// Full width on the root too: in a flex row it would otherwise shrink to 0.
+		<ProgressPrimitive.Root data-slot="progress" className="w-full" {...props}>
 			<ProgressPrimitive.Track
 				data-slot="progress-track"
 				className={cn(
