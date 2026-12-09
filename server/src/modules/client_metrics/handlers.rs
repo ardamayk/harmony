@@ -30,6 +30,10 @@ const KNOWN_METRICS: &[(&str, bool)] = &[
     ("client.interaction.inp", true),
     ("client.playback.start", true),
     ("client.playback.takeover", true),
+    ("client.route.change", true),
+    ("client.image.load", true),
+    ("client.react.commit", true),
+    ("client.frame.long", true),
 ];
 
 #[derive(Deserialize)]

@@ -8,12 +8,82 @@ const REPORT_INTERVAL_MS = 60_000;
 const MAX_METRICS_PER_REPORT = 32;
 /** Ignores the many interactions too short to feel slow. */
 const EVENT_DURATION_THRESHOLD_MS = 40;
+/** An album grid's covers must not crowd the other names out of a report. */
+const MAX_PER_NAME_PER_REPORT = 8;
+/** One frame at 60 Hz: a shorter React commit cannot hold a frame up. */
+const SLOW_COMMIT_MS = 16;
+/** Album covers and Artist photos, also through the Desktop core's proxy. */
+const IMAGE_PATH =
+	/\/api\/v1\/library\/(albums\/[^/]+\/cover|artists\/[^/]+\/photo)$/;
 
 let pending: Metric[] = [];
 let isRefused = false;
 
 export function recordClientMetric(name: string, value: number) {
-	if (!isRefused) pending.push({ name, value });
+	if (isRefused) return;
+	let sameName = 0;
+	for (const metric of pending) if (metric.name === name) sameName += 1;
+	if (sameName < MAX_PER_NAME_PER_REPORT) pending.push({ name, value });
+}
+
+/** How long a cover or photo took to arrive; nothing for other resources. */
+export function imageLoadDuration(entry: {
+	name: string;
+	initiatorType: string;
+	startTime: number;
+	responseEnd: number;
+}): number | undefined {
+	if (entry.initiatorType !== "img") return undefined;
+	let path: string;
+	try {
+		path = new URL(entry.name).pathname;
+	} catch {
+		return undefined;
+	}
+	return IMAGE_PATH.test(path)
+		? entry.responseEnd - entry.startTime
+		: undefined;
+}
+
+/** A React `<Profiler>`'s onRender: only commits long enough to drop a frame. */
+export function recordReactCommit(
+	_id: string,
+	_phase: string,
+	actualDuration: number,
+) {
+	if (actualDuration >= SLOW_COMMIT_MS) {
+		recordClientMetric("client.react.commit", actualDuration);
+	}
+}
+
+type RouteEvent = { pathChanged: boolean };
+type RouteEvents = {
+	subscribe(
+		type: "onBeforeNavigate" | "onResolved",
+		listener: (event: RouteEvent) => void,
+	): () => void;
+};
+
+/**
+ * Time from leaving one page to the frame after the next one resolved, its
+ * data and lazy code included. Search and hash changes are not page changes.
+ */
+export function trackRouteChanges(router: RouteEvents) {
+	let started: number | undefined;
+	router.subscribe("onBeforeNavigate", (event) => {
+		if (event.pathChanged) started = performance.now();
+	});
+	router.subscribe("onResolved", (event) => {
+		if (started === undefined || !event.pathChanged) return;
+		const from = started;
+		started = undefined;
+		// The task after the next frame runs once that frame is painted.
+		requestAnimationFrame(() =>
+			setTimeout(() =>
+				recordClientMetric("client.route.change", performance.now() - from),
+			),
+		);
+	});
 }
 
 function reportPending() {
@@ -78,6 +148,20 @@ export function startClientMetrics() {
 			value: number;
 		})[]) {
 			if (!entry.hadRecentInput) layoutShift += entry.value;
+		}
+	});
+	// Long animation frames (Chromium) are what a stutter looks like.
+	observe("long-animation-frame", (entries) => {
+		for (const entry of entries) {
+			recordClientMetric("client.frame.long", entry.duration);
+		}
+	});
+	observe("resource", (entries) => {
+		for (const entry of entries as PerformanceResourceTiming[]) {
+			const duration = imageLoadDuration(entry);
+			if (duration !== undefined) {
+				recordClientMetric("client.image.load", duration);
+			}
 		}
 	});
 	observe(
