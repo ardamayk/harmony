@@ -68,7 +68,8 @@ async function start() {
 	const core = new CoreProcess({
 		executable: paths.core,
 		args: ["--config-dir", configDirectory],
-		env: process.env,
+		// The core names this version as its Sentry release.
+		env: { ...process.env, HARMONY_DESKTOP_VERSION: app.getVersion() },
 	});
 	const serverHeaders = new ServerHeadersStore(
 		join(configDirectory, SERVER_HEADERS_FILE_NAME),

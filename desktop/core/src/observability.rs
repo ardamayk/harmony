@@ -33,6 +33,9 @@ pub struct SentryConfig {
     pub dsn: sentry::types::Dsn,
     pub environment: String,
     pub traces_sample_rate: f32,
+    /// `earthly-audio-core@<version>`: the Desktop Client's version, which
+    /// the shell passes as `HARMONY_DESKTOP_VERSION`, else the crate's.
+    pub release: String,
 }
 
 /// Leaves the DSN's key out of debug output.
@@ -43,6 +46,7 @@ impl std::fmt::Debug for SentryConfig {
             .field("dsn", &"<set>")
             .field("environment", &self.environment)
             .field("traces_sample_rate", &self.traces_sample_rate)
+            .field("release", &self.release)
             .finish()
     }
 }
@@ -80,6 +84,16 @@ pub fn config_from_lookup(
             }
         },
     };
+    // The crate's own version is the same in every release, so the shell's
+    // names which Desktop Client sent an event.
+    let version = value("HARMONY_DESKTOP_VERSION")
+        .filter(|version| {
+            version.len() <= 64
+                && version
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+        })
+        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
     let Some(dsn) = value("SENTRY_DSN") else {
         return Ok(None);
     };
@@ -97,12 +111,13 @@ pub fn config_from_lookup(
         dsn,
         environment: environment.unwrap_or_else(|| default_environment.to_owned()),
         traces_sample_rate,
+        release: format!("earthly-audio-core@{version}"),
     }))
 }
 
 pub fn client_options(config: &SentryConfig) -> sentry::ClientOptions {
     let mut options = sentry::ClientOptions::new()
-        .release(concat!("earthly-audio-core@", env!("CARGO_PKG_VERSION")))
+        .release(config.release.clone())
         .environment(config.environment.clone())
         .traces_sample_rate(config.traces_sample_rate)
         .send_default_pii(false)
@@ -627,6 +642,25 @@ mod tests {
             .expect("config")
             .expect("on"),
         )
+    }
+
+    #[test]
+    fn release_names_the_desktop_client_version() {
+        let release = |pairs: &[(&str, &str)]| {
+            let mut pairs = pairs.to_vec();
+            pairs.push(("SENTRY_DSN", "https://public@sentry.example/7"));
+            config(&pairs).expect("config").expect("on").release
+        };
+        assert_eq!(
+            release(&[("HARMONY_DESKTOP_VERSION", "0.1.35")]),
+            "earthly-audio-core@0.1.35"
+        );
+        let crate_release = concat!("earthly-audio-core@", env!("CARGO_PKG_VERSION"));
+        assert_eq!(release(&[]), crate_release);
+        assert_eq!(
+            release(&[("HARMONY_DESKTOP_VERSION", "1.0/../x")]),
+            crate_release
+        );
     }
 
     #[test]

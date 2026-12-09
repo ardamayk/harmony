@@ -17,7 +17,7 @@ So the two Rust programs, the Music Server (`server/`) and the Desktop core (`de
 
 The Music Server refuses to start with an invalid value, like its other settings. The Desktop core reports the problem on stderr and runs without Sentry: a telemetry setting must not stop playback.
 
-The release is `earthly-music-server@<APP_VERSION>` and `earthly-audio-core@<crate version>`. Both use the `sentry` crate 0.49.3 with its default features off: `reqwest` with `rustls` as the transport (no native-tls or OpenSSL; reqwest and rustls are already in the workspace and cross-build for `x86_64-pc-windows-gnu`), plus `backtrace`, `contexts`, `panic`, `metrics`, and on the server `logs` and `tracing`. `debug-images` (the loaded libraries' paths) and `release-health` (sessions) are left out.
+The release is `earthly-music-server@<APP_VERSION>` and `earthly-audio-core@<Desktop Client version>`, which the Electron shell passes to the core as `HARMONY_DESKTOP_VERSION` (the crate version when it is missing). Both use the `sentry` crate 0.49.3 with its default features off: `reqwest` with `rustls` as the transport (no native-tls or OpenSSL; reqwest and rustls are already in the workspace and cross-build for `x86_64-pc-windows-gnu`), plus `backtrace`, `contexts`, `panic`, `metrics`, and on the server `logs` and `tracing`. `debug-images` (the loaded libraries' paths) and `release-health` (sessions) are left out.
 
 ## Signals
 
