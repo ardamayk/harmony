@@ -72,7 +72,8 @@ vi.mock("#/lib/api", () => ({
 	},
 }));
 
-vi.mock("@repo/ui", () => ({
+vi.mock("@repo/ui", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@repo/ui")>()),
 	RowMenuButton: () => null,
 	usePhoneShell: () => false,
 	toast: { error: mocks.toastError },

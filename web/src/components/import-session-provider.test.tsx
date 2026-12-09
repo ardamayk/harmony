@@ -9,7 +9,10 @@ import {
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { ImportSessionProvider } from "./import-session-provider";
 
-vi.mock("@repo/ui", () => ({ clearTrackWaveformCache: vi.fn() }));
+vi.mock("@repo/ui", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@repo/ui")>()),
+	clearTrackWaveformCache: vi.fn(),
+}));
 vi.mock("#/routes/library/tracks/-import-music-dialog", () => ({
 	ImportMusicDialog: ({
 		onCommitted,
