@@ -1,7 +1,7 @@
 node_modules
 dist
 .output
-bin/
+/bin/
 *.db
 *.db-shm
 *.db-wal
