@@ -43,8 +43,8 @@ const MPV_COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 /// A command's follow-up comes within this; reading mpv first would hold it
 /// for the read's whole poll interval, on every command of a sequence.
 const COMMAND_FOLLOW_UP_WAIT: Duration = Duration::from_millis(1);
-/// Linux uses the distribution's mpv, so this is the oldest it accepts: 0.38
-/// added the `loadfile` index argument `load_at` sends.
+/// Linux uses the distribution's mpv, so this is the oldest it accepts: Ubuntu
+/// 22.04's, the oldest release the real-mpv tests were run against.
 #[cfg(not(windows))]
 const MPV_REQUIRED_VERSION: &str = include_str!("../mpv-minimum-version.txt");
 /// The Windows package carries its own mpv. Its official release build reports
@@ -460,6 +460,7 @@ impl RealMpvProcess {
         // the arguments can hold Track URLs.
         let name = command
             .get(0)
+            .or_else(|| command.get("name"))
             .and_then(Value::as_str)
             .unwrap_or("unknown")
             .to_owned();
@@ -715,14 +716,7 @@ impl MpvProcessAdapter for RealMpvProcess {
 
     fn load_at(&self, url: &str, seconds: f64) -> Result<(), String> {
         self.clear_appended();
-        self.command(json!([
-            "loadfile",
-            url,
-            "replace",
-            -1,
-            { "start": seconds.to_string() }
-        ]))
-        .map(|_| ())
+        self.command(load_at_command(url, seconds)).map(|_| ())
     }
 
     fn set_paused(&self, is_paused: bool) -> Result<(), String> {
@@ -764,17 +758,8 @@ impl MpvProcessAdapter for RealMpvProcess {
         load_revision: u64,
     ) -> Result<(), String> {
         self.clear_appended();
-        self.command_with_event_boundary(
-            json!([
-                "loadfile",
-                url,
-                "replace",
-                -1,
-                { "start": seconds.to_string() }
-            ]),
-            Some(load_revision),
-        )
-        .map(|_| ())
+        self.command_with_event_boundary(load_at_command(url, seconds), Some(load_revision))
+            .map(|_| ())
     }
 
     fn configure_output(
@@ -893,6 +878,17 @@ impl Drop for RealMpvProcess {
             eprintln!("Exclusive Output ownership cleanup failed during mpv teardown: {error}");
         }
     }
+}
+
+/// Named arguments: mpv 0.38 put an `index` before `loadfile`'s `options`,
+/// so positional ones cannot fit both older distribution mpv and newer.
+fn load_at_command(url: &str, seconds: f64) -> Value {
+    json!({
+        "name": "loadfile",
+        "url": url,
+        "flags": "replace",
+        "options": { "start": seconds.to_string() },
+    })
 }
 
 fn ensure_pinned_mpv(binary: &Path) -> Result<(), String> {
@@ -7753,6 +7749,34 @@ mod tests {
         assert_eq!(restored.current_time, 0.5);
         drop(controller);
         assert!(!ipc_directory.exists());
+        fs::remove_file(fixture_path).expect("remove WAV fixture");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires the pinned Linux mpv executable"]
+    fn real_mpv_starts_a_track_at_the_requested_position() {
+        let fixture_path = temporary_path("start-position.wav");
+        fs::write(&fixture_path, silent_wav()).expect("write WAV fixture");
+        let (process, events, _ipc_directory) =
+            RealMpvProcess::start(super::resolve_mpv_binary(), vec!["--ao=null".to_owned()])
+                .expect("start mpv");
+        process.set_paused(true).expect("pause mpv");
+        process
+            .load_at(&fixture_path.to_string_lossy(), 0.5)
+            .expect("load fixture at 0.5 seconds");
+        let position = loop {
+            match events
+                .recv_timeout(Duration::from_secs(3))
+                .expect("mpv reports a position")
+            {
+                MpvEvent::Time(position) => break position,
+                MpvEvent::Error(error) => panic!("mpv failed: {error}"),
+                _ => {}
+            }
+        };
+        assert!((0.45..0.6).contains(&position), "started at {position}");
+        drop(process);
         fs::remove_file(fixture_path).expect("remove WAV fixture");
     }
 
