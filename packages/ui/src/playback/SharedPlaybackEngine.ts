@@ -1,11 +1,10 @@
 import type { PlaybackState, PlaybackStateCommand } from "@repo/api-client";
-import { isRoomQueueItemId } from "../listen-together/roomSync";
+import { isAudible, isRoomQueueItemId } from "../listen-together/roomSync";
 import type {
 	PlaybackEngine,
 	PlaybackSessionListener,
 	PlaybackSessionState,
 	PlaybackSource,
-	PlaybackStatus,
 } from "./PlaybackEngine";
 import type {
 	EqualizerPreset,
@@ -981,10 +980,6 @@ export class SharedPlaybackEngine implements PlaybackEngine {
 		this.stopHeartbeat();
 		this.stopFollowTimer();
 	}
-}
-
-function isAudible(status: PlaybackStatus) {
-	return status === "playing" || status === "reconnecting";
 }
 
 /**

@@ -23,8 +23,7 @@
 :root {
 	/* Horizontal inset of page content beside the 15rem Sidebar. Content
      grows to --shell-max-content and only wider screens get side gutters;
-     narrower ones keep ordinary page padding. Mirrored by SHELL_INSET_CLASS
-     in packages/ui/src/layout/shell-metrics.ts. */
+     narrower ones keep ordinary page padding. */
 	--shell-max-content: 1600px;
 	--shell-inset: clamp(
 		1.5rem,

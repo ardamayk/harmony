@@ -4,13 +4,6 @@
  * content, the bar and the drawer all sit on the same lines.
  */
 
-/**
- * Horizontal inset every shell region and page uses. The Web Client defines
- * `--shell-inset` on `:root`; the fallback keeps the shell usable in
- * isolation (tests, storybook-like hosts).
- */
-export const SHELL_INSET_CLASS = "px-(--shell-inset,2rem)";
-
 /** Height of the Top Nav bar. */
 export const TOP_NAV_HEIGHT_CLASS = "h-16";
 const TOP_NAV_HEIGHT = "4rem";

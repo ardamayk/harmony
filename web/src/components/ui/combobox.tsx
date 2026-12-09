@@ -12,10 +12,6 @@ import { cn } from "#/lib/utils.ts";
 // A select with a search field in its popup.
 const Combobox = ComboboxPrimitive.Root;
 
-function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
-	return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />;
-}
-
 function ComboboxTrigger({
 	className,
 	children,
@@ -130,26 +126,11 @@ function ComboboxItem({
 	);
 }
 
-function ComboboxEmpty({ className, ...props }: ComboboxPrimitive.Empty.Props) {
-	return (
-		<ComboboxPrimitive.Empty
-			data-slot="combobox-empty"
-			className={cn(
-				"px-2 py-2 text-center text-caption text-sm empty:hidden",
-				className,
-			)}
-			{...props}
-		/>
-	);
-}
-
 export {
 	Combobox,
 	ComboboxContent,
-	ComboboxEmpty,
 	ComboboxInput,
 	ComboboxItem,
 	ComboboxList,
 	ComboboxTrigger,
-	ComboboxValue,
 };
