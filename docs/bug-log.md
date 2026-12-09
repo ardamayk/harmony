@@ -10,7 +10,7 @@ bug: server/src/bin/repair-artist-credits.rs was never committed; README and doc
 expected: every source file is in git.
 cause: .gitignore line 4 was `bin/`, which also matches server/src/bin/.
 fix: rule anchored to the root as `/bin/`; file committed.
-proof: fdd85da; `git check-ignore server/src/bin/repair-artist-credits.rs` prints nothing.
+proof: ardamayk/harmony#188; `git check-ignore server/src/bin/repair-artist-credits.rs` prints nothing.
 
 ### BUG-002 | fixed | Moving a helper into @repo/ui broke web tests that replace @repo/ui
 
@@ -18,7 +18,7 @@ seen: 1
 bug: once web imported getTrackArtistName/getTrackGenreNames from @repo/ui, 10 tests in -genre-routes.test.tsx and -playlist-routes.test.tsx failed: `No "getTrackGenreNames" export is defined on the "@repo/ui" mock`.
 expected: moving a helper from web into @repo/ui leaves tests green.
 cause: 10 of 15 web test files mocked @repo/ui with a factory that built the module from scratch, so any export they did not list was missing.
-fix: every `vi.mock("@repo/ui", …)` now spreads `importOriginal()` and overrides only what it fakes. Dedupe itself reverted in 390965a.
+fix: every `vi.mock("@repo/ui", …)` now spreads `importOriginal()` and overrides only what it fakes. Dedupe itself reverted in ardamayk/harmony#188.
 proof: rule web/src/test-mocks.test.ts: failed on the 10 scratch mocks, passes now; with the mocks converted, re-importing the helpers from @repo/ui passes the 14 genre/playlist route tests that broke before. web:test 862/862.
 
 ### BUG-003 | fixed | Deleting packages/ui/components.json broke ui lint
