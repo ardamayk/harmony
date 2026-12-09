@@ -7,6 +7,7 @@ import { getServerConnection, isDesktopClient } from "./desktop/bridge";
 import { hasDesktopBridge } from "./desktop/desktop-api";
 import { getApiBaseUrl } from "./env";
 import { startClientMetrics, trackRouteChanges } from "./lib/client-metrics";
+import { retryDelay, retryQuery } from "./lib/query-retry";
 import { suppressEscapeFocusRing } from "./lib/escape-focus-ring";
 import {
 	createQueryPersister,
@@ -26,6 +27,10 @@ const queryClient = new QueryClient({
 	defaultOptions: {
 		queries: {
 			refetchOnWindowFocus: true,
+			// A Music Server not reachable yet (Wi-Fi joining after login) is
+			// retried until it answers, so the library fills in by itself.
+			retry: retryQuery,
+			retryDelay,
 			// The Music Server is often on this machine or the home network:
 			// "no internet" must not pause requests that would reach it.
 			networkMode: "always",

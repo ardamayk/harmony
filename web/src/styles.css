@@ -947,7 +947,10 @@ button,
 
 /* The bars run for as long as a Track plays, so they animate transform only:
  * animating height relayouts and repaints the page on every display frame.
- * Scales are relative to each bar's resting height (6px, 10px, 8px). */
+ * Scales are relative to each bar's resting height (6px, 10px, 8px).
+ * steps(4) redraws a few times a second instead of every display frame: a
+ * smooth curve here cost 8.7% of a core in the Desktop app (mostly GPU),
+ * steps 2.5%. */
 @keyframes queue-equalizer-first {
 	from {
 		transform: scaleY(0.667);
@@ -981,13 +984,13 @@ button,
 
 @media (prefers-reduced-motion: no-preference) {
 	.queue-equalizer[data-playing="true"] > :nth-child(1) {
-		animation: queue-equalizer-first 0.9s ease-in-out infinite alternate;
+		animation: queue-equalizer-first 0.9s steps(4) infinite alternate;
 	}
 	.queue-equalizer[data-playing="true"] > :nth-child(2) {
-		animation: queue-equalizer-second 0.8s ease-in-out infinite alternate;
+		animation: queue-equalizer-second 0.8s steps(4) infinite alternate;
 	}
 	.queue-equalizer[data-playing="true"] > :nth-child(3) {
-		animation: queue-equalizer-third 1s ease-in-out infinite alternate;
+		animation: queue-equalizer-third 1s steps(4) infinite alternate;
 	}
 	/* A closed Queue drawer is only visibility: hidden, which keeps CSS
 	 * animations ticking for the whole listening session. */

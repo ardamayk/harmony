@@ -53,6 +53,14 @@ export type ListenTogetherApi = Pick<
 /** Room Queue Tracks read at once; a Room Queue can hold 500. */
 const TRACK_LOAD_CONCURRENCY = 6;
 
+/** How long a client with no answer stays blank before it shows a visitor's page. */
+const ROLE_RETRIES = 12;
+const MAX_ROLE_RETRY_DELAY_MS = 4_000;
+
+function askWhoThisClientIs(api: ListenTogetherApi) {
+	return Promise.all([fetchRole(api), api.getHealth().catch(() => null)]);
+}
+
 /** Null when the Music Server gave no usable answer. */
 async function fetchRole(
 	api: ListenTogetherApi,
@@ -203,10 +211,23 @@ export function ListenTogetherProvider({
 	useEffect(() => {
 		let cancelled = false;
 		void (async () => {
-			const [sessionRole, health] = await Promise.all([
-				fetchRole(apiRef.current),
-				apiRef.current.getHealth().catch(() => null),
-			]);
+			let [sessionRole, health] = await askWhoThisClientIs(apiRef.current);
+			// No answer at all is a network still coming up (Wi-Fi joining
+			// after login), not a visitor: stay blank and ask again.
+			for (
+				let attempt = 0;
+				!sessionRole && !health && !fallbackRole && attempt < ROLE_RETRIES;
+				attempt += 1
+			) {
+				await new Promise((wake) =>
+					setTimeout(
+						wake,
+						Math.min(1000 * 2 ** attempt, MAX_ROLE_RETRY_DELAY_MS),
+					),
+				);
+				if (cancelled) return;
+				[sessionRole, health] = await askWhoThisClientIs(apiRef.current);
+			}
 			const hasCapability = hasServerCapability(
 				health,
 				LISTEN_TOGETHER_CAPABILITY,
