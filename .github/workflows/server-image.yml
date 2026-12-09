@@ -58,3 +58,17 @@ jobs:
             --label "org.opencontainers.image.licenses=AGPL-3.0-or-later" \
             "${tags[@]}" .
           docker push --all-tags "$IMAGE"
+      # The image's own Web Client build, so the debug IDs are the shipped ones.
+      - run: |
+          docker build --file server/Dockerfile --target frontend-builder --tag harmony-web-build .
+          container=$(docker create harmony-web-build)
+          docker cp "$container:/src/web/dist" "$RUNNER_TEMP/web-dist"
+          docker rm "$container"
+          bash scripts/upload-sourcemaps.sh "$RUNNER_TEMP/web-dist"
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}

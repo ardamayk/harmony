@@ -10,6 +10,8 @@ sync_web() {
   mkdir -p "$ROOT/server/static/web"
   rm -rf "$ROOT/server/static/web/"*
   cp -r "$ROOT/web/dist/." "$ROOT/server/static/web/"
+  # Source maps go to the Owner's Sentry, not into the binary (ADR 0043).
+  find "$ROOT/server/static/web" -name '*.map' -delete
 }
 
 sync_docs() {

@@ -51,6 +51,7 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/server-image.yml
+    secrets: inherit
 
   version:
     name: Version
@@ -89,6 +90,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends mingw-w64 wine wine32:i386
       - run: pnpm install --frozen-lockfile
       - run: mise run web:build
+      - run: bash scripts/upload-sourcemaps.sh web/dist
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       # No build cache: a published package is built from this commit alone.
       - run: node scripts/desktop-windows/cli.ts build --web-built --installer
         env:
@@ -123,6 +132,14 @@ jobs:
       - run: jq --arg version "$VERSION" '.version = $version' desktop/package.json > "$RUNNER_TEMP/package.json" && mv "$RUNNER_TEMP/package.json" desktop/package.json
       - run: pnpm install --frozen-lockfile
       - run: mise run web:build
+      - run: bash scripts/upload-sourcemaps.sh web/dist
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
       - run: cargo build --release --manifest-path desktop/core/Cargo.toml
       - run: pnpm --dir desktop run build:shell
       - run: pnpm --dir desktop exec electron-builder --linux AppImage --x64 --config electron-builder.yml -c.directories.output=../target/desktop-linux/out --publish never

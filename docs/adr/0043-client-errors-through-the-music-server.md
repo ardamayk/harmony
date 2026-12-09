@@ -16,6 +16,14 @@ So the clients run the Sentry browser SDK, and the Music Server carries its erro
 - The Music Server reads the envelope (at most 256 KiB), keeps only its error events and sends each with its own Sentry client and DSN, so `before_send` scrubs them exactly like its own (ADR 0033's "What is never sent"). The envelope's headers, its DSN among them, the client's environment, and every other item (sessions, transactions, attachments, client reports) are dropped. Events keep the SDK's platform, the release `earthly-web@<Music Server version>` and the tag `client` (`web` or `desktop`).
 - The router's root error screen reports the error it caught, since React never lets it reach the window's error handler.
 
+## Source maps
+
+- The Web Client build writes hidden source maps (no `sourceMappingURL` in the shipped files) and gives every chunk a debug ID, which the chunk also registers in `globalThis._sentryDebugIds` so the SDK attaches it to each error as a `sourcemap` debug image.
+- The maps never ship: `scripts/sync-static.sh` leaves them out of the Music Server binary, and electron-builder out of the Desktop Client package.
+- CI uploads them with `scripts/upload-sourcemaps.sh` (sentry-cli) from the builds it ships: the server image's own Web Client build and each Desktop Client release build. It needs the `SENTRY_AUTH_TOKEN` secret and the `SENTRY_URL`, `SENTRY_ORG` and `SENTRY_PROJECT` variables; a Sentry behind Cloudflare Access also needs the `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` secrets of a service token. Without the token, as in forks, nothing is uploaded and frames stay minified.
+- The Rust SDK's `Event` has no `sourcemap` debug image and refuses an event that has one, so the Music Server reads the envelope itself, sets those images aside while its client prepares and scrubs the event, then adds them back and sends the event as a raw envelope.
+- A Web Client the Music Server builds elsewhere (a Dokploy build from source) has debug IDs no upload knows, so its frames stay minified.
+
 ## What the client does not collect
 
 On top of the server's scrubbing, the SDK is told to collect nothing about the person or their requests (`dataCollection`: no user, cookies, headers, bodies, query parameters or stack frame variables), and runs without the session and request-context integrations. Of the breadcrumbs it keeps only requests and page navigations, whose URLs the server reduces to route words and `<id>`; clicks and console lines are dropped, because a button's title or a log line can name what is playing. No tracing, replay or feedback is started.
@@ -30,6 +38,6 @@ On top of the server's scrubbing, the SDK is told to collect nothing about the p
 ## Consequences
 
 - JavaScript errors land in the same Sentry project as the Music Server's, told apart by platform, release and the `client` tag.
-- Stack frames point at the built, minified files; source maps are not uploaded, so frames read as bundle positions until that is added.
+- Stack frames read as source files and lines once CI has uploaded the build's source maps; the matching is by debug ID, so it does not depend on the release name.
 - A Desktop Client's release names the Music Server's version, which may differ from the renderer's own build.
 - The Electron main process is not covered; the Desktop core keeps its own Sentry from ADR 0033.

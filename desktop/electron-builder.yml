@@ -22,6 +22,8 @@ directories:
 extraResources:
   - from: ../web/dist
     to: web/dist
+    # Source maps go to the Owner's Sentry, not into the package (ADR 0043).
+    filter: ["**/*", "!**/*.map"]
 # Beside the executable, where a reader of the unpacked package finds them.
 extraFiles:
   - from: ../LICENSE

@@ -11,8 +11,9 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use sentry::Hub;
-use sentry::protocol::{Envelope, EnvelopeError, EnvelopeItem};
+use sentry::protocol::{Envelope, Event};
 use serde::Deserialize;
+use serde_json::{Value, json};
 
 const MAX_METRICS: usize = 32;
 /// Anything longer than this is not a measurement.
@@ -86,29 +87,116 @@ async fn report_errors(body: Bytes) -> Result<StatusCode, ApiError> {
             "error report is too large",
         ));
     }
-    forward_errors(&body).map_err(|_| ApiError::bad_request("body must be a Sentry envelope"))?;
+    forward_errors(&body).ok_or_else(|| ApiError::bad_request("body must be a Sentry envelope"))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Sends the envelope's error events with this server's client and DSN, so
 /// `before_send` scrubs them like the server's own; the envelope's headers,
-/// its DSN among them, are not used, nor the client's environment. Sessions, transactions, attachments and
-/// anything else are dropped. Without `SENTRY_DSN` nothing is sent.
-fn forward_errors(body: &[u8]) -> Result<usize, EnvelopeError> {
-    let envelope = Envelope::from_slice(body)?;
+/// its DSN among them, are not used, nor the client's environment. Sessions,
+/// transactions, attachments and anything else are dropped. Without
+/// `SENTRY_DSN` nothing is sent.
+fn forward_errors(body: &[u8]) -> Option<usize> {
+    let events = event_payloads(body)?
+        .into_iter()
+        .map(|payload| {
+            let mut value: Value = serde_json::from_slice(payload).ok()?;
+            let images = sourcemap_images(&mut value);
+            let event: Event<'static> = serde_json::from_value(value).ok()?;
+            Some((event, images))
+        })
+        .collect::<Option<Vec<_>>>()?;
     let Some(client) = Hub::current().client() else {
-        return Ok(0);
+        return Some(0);
     };
     let mut sent = 0;
-    for item in envelope.into_items() {
-        if let EnvelopeItem::Event(mut event) = item {
-            // The SDK says "production"; the deployment's own name wins.
-            event.environment = None;
-            client.capture_event(*event, None);
+    for (mut event, images) in events {
+        // The SDK says "production"; the deployment's own name wins.
+        event.environment = None;
+        let Some(event) = client.prepare_event(event, None) else {
+            continue;
+        };
+        let Ok(mut payload) = serde_json::to_value(&event) else {
+            continue;
+        };
+        if !images.is_empty() {
+            payload["debug_meta"] = json!({ "images": images });
+        }
+        let payload = payload.to_string();
+        let mut envelope = json!({ "event_id": event.event_id }).to_string();
+        envelope.push('\n');
+        envelope.push_str(&json!({ "type": "event", "length": payload.len() }).to_string());
+        envelope.push('\n');
+        envelope.push_str(&payload);
+        if let Ok(envelope) = Envelope::from_bytes_raw(envelope.into_bytes()) {
+            client.send_envelope(envelope);
             sent += 1;
         }
     }
-    Ok(sent)
+    Some(sent)
+}
+
+/// Takes the event's debug images out, keeping only the `sourcemap` ones by
+/// which Sentry finds the uploaded source map (ADR 0043). The Rust SDK's
+/// `Event` has no such type and would refuse the whole event.
+fn sourcemap_images(event: &mut Value) -> Vec<Value> {
+    let Some(debug_meta) = event.as_object_mut().and_then(|e| e.remove("debug_meta")) else {
+        return Vec::new();
+    };
+    let Some(images) = debug_meta.get("images").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    images
+        .iter()
+        .filter(|image| image["type"] == "sourcemap")
+        .filter_map(|image| {
+            let debug_id = image["debug_id"].as_str()?;
+            let code_file = image["code_file"].as_str()?;
+            Some(json!({ "type": "sourcemap", "debug_id": debug_id, "code_file": code_file }))
+        })
+        .collect()
+}
+
+/// The payloads of an envelope's event items, read here because
+/// `Envelope::from_slice` refuses an event with a `sourcemap` debug image.
+fn event_payloads(body: &[u8]) -> Option<Vec<&[u8]>> {
+    #[derive(Deserialize)]
+    struct ItemHeader {
+        #[serde(rename = "type")]
+        kind: String,
+        length: Option<usize>,
+    }
+    let (header, mut rest) = split_line(body);
+    serde_json::from_slice::<serde_json::Map<String, Value>>(header).ok()?;
+    let mut events = Vec::new();
+    while !rest.is_empty() {
+        let (line, after) = split_line(rest);
+        if line.is_empty() {
+            rest = after;
+            continue;
+        }
+        let item: ItemHeader = serde_json::from_slice(line).ok()?;
+        let (payload, after) = match item.length {
+            Some(length) => {
+                let payload = after.get(..length)?;
+                let after = &after[length..];
+                (payload, after.strip_prefix(b"\n").unwrap_or(after))
+            }
+            None => split_line(after),
+        };
+        if item.kind == "event" {
+            events.push(payload);
+        }
+        rest = after;
+    }
+    Some(events)
+}
+
+fn split_line(bytes: &[u8]) -> (&[u8], &[u8]) {
+    match bytes.iter().position(|&byte| byte == b'\n') {
+        Some(end) => (&bytes[..end], &bytes[end + 1..]),
+        None => (bytes, &[]),
+    }
 }
 
 #[cfg(test)]
@@ -128,34 +216,45 @@ mod tests {
             "\n",
             r#"{"type":"event"}"#,
             "\n",
-            r#"{"event_id":"9ec79c33ec9942ab8353589fcb2e04dc","platform":"javascript","environment":"production","message":"failed GET /api/v1/library/albums/abc123","request":{"url":"https://music.example/albums/abc123?q=x"},"tags":{"client":"web"}}"#,
+            r#"{"event_id":"9ec79c33ec9942ab8353589fcb2e04dc","platform":"javascript","environment":"production","message":"failed GET /api/v1/library/albums/abc123","request":{"url":"https://music.example/albums/abc123?q=x"},"tags":{"client":"web"},"debug_meta":{"images":[{"type":"sourcemap","code_file":"https://music.example/assets/index.js","debug_id":"751ea446-ec7d-4527-a0cd-c763e70c59f5"}]}}"#,
             "\n",
             r#"{"type":"attachment","length":5,"filename":"a.txt"}"#,
             "\n",
             "hello\n",
         );
-        let events = sentry::test::with_captured_events_options(
-            || assert_eq!(forward_errors(body.as_bytes()).ok(), Some(1)),
+        let envelopes = sentry::test::with_captured_envelopes_options(
+            || assert_eq!(forward_errors(body.as_bytes()), Some(1)),
             crate::observability::client_options(&config, "9.9.9"),
         );
-        let [event] = events.as_slice() else {
-            panic!("one event, got {}", events.len());
+        let [envelope] = envelopes.as_slice() else {
+            panic!("one envelope, got {}", envelopes.len());
         };
-        assert_eq!(event.platform, "javascript");
-        assert_eq!(event.environment.as_deref(), Some("test"));
-        assert_eq!(event.tags.get("client").map(String::as_str), Some("web"));
-        assert_eq!(event.request, None);
+        let mut bytes = Vec::new();
+        envelope.to_writer(&mut bytes).expect("envelope bytes");
+        let text = String::from_utf8(bytes).expect("utf-8");
+        let event: Value =
+            serde_json::from_str(text.lines().nth(2).expect("event line")).expect("event");
+        assert_eq!(event["platform"], "javascript");
+        assert_eq!(event["environment"], "test");
+        assert_eq!(event["tags"]["client"], "web");
+        assert_eq!(event.get("request"), None);
+        assert_eq!(event["message"], "failed GET /api/v1/library/albums/<id>");
+        // Sentry finds the uploaded source map by this debug ID (ADR 0043).
         assert_eq!(
-            event.message.as_deref(),
-            Some("failed GET /api/v1/library/albums/<id>")
+            event["debug_meta"]["images"],
+            json!([{
+                "type": "sourcemap",
+                "code_file": "https://music.example/assets/index.js",
+                "debug_id": "751ea446-ec7d-4527-a0cd-c763e70c59f5",
+            }])
         );
     }
 
     #[test]
     fn anything_but_an_envelope_is_refused_and_nothing_goes_without_sentry() {
-        assert!(forward_errors(b"not an envelope").is_err());
+        assert_eq!(forward_errors(b"not an envelope"), None);
         let empty = br#"{"event_id":"9ec79c33ec9942ab8353589fcb2e04dc"}"#;
-        assert_eq!(forward_errors(empty).ok(), Some(0));
+        assert_eq!(forward_errors(empty), Some(0));
     }
 
     #[test]
