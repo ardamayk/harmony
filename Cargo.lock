@@ -777,7 +777,6 @@ dependencies = [
  "image",
  "jsonwebtoken",
  "libsqlite3-sys",
- "md-5",
  "mime_guess",
  "regex",
  "reqwest",
