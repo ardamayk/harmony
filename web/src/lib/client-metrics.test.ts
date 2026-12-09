@@ -98,21 +98,40 @@ describe("client metrics", () => {
 		).toBeUndefined();
 	});
 
-	it("keeps only React commits long enough to drop a frame", async () => {
-		const { recordReactCommit, startClientMetrics } =
-			await import("./client-metrics");
-		stubObservers([]);
-		startClientMetrics();
-		recordReactCommit("app", "update", 4);
-		recordReactCommit("app", "update", 42);
+	it("times Music Server calls by route, IDs replaced", async () => {
+		const { apiRequestTiming } = await import("./client-metrics");
+		const entry = (name: string, initiatorType = "fetch") => ({
+			name,
+			initiatorType,
+			startTime: 10,
+			responseEnd: 130,
+		});
 
-		window.dispatchEvent(new Event("pagehide"));
-
-		const names = reportedMetrics().filter(
-			(metric) => metric.name === "client.react.commit",
-		);
-		expect(names).toEqual([{ name: "client.react.commit", value: 42 }]);
-		vi.unstubAllGlobals();
+		expect(
+			apiRequestTiming(
+				entry(
+					"https://music.example/api/v1/library/albums/3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f?x=1",
+				),
+			),
+		).toEqual({ route: "/api/v1/library/albums/{id}", duration: 120 });
+		expect(
+			apiRequestTiming(
+				entry("http://127.0.0.1:43129/proxy/api/v1/playlists/20261209123456"),
+			),
+		).toEqual({ route: "/api/v1/playlists/{id}", duration: 120 });
+		for (const name of [
+			"https://music.example/api/v1/tracks/abc/stream",
+			"https://music.example/api/v1/playback/queue/events",
+			"https://music.example/api/v1/client-metrics",
+			"https://music.example/assets/index.js",
+		]) {
+			expect(apiRequestTiming(entry(name))).toBeUndefined();
+		}
+		expect(
+			apiRequestTiming(
+				entry("https://music.example/api/v1/preferences", "img"),
+			),
+		).toBeUndefined();
 	});
 
 	it("times a page change to the frame after it resolved", async () => {
@@ -126,6 +145,9 @@ describe("client metrics", () => {
 			(event: { pathChanged: boolean }) => void
 		>();
 		trackRouteChanges({
+			state: {
+				matches: [{ fullPath: "/" }, { fullPath: "/library/albums/$albumId" }],
+			},
 			subscribe(type, listener) {
 				listeners.set(type, listener);
 				return () => {};
@@ -146,6 +168,8 @@ describe("client metrics", () => {
 		);
 		expect(routes).toHaveLength(1);
 		expect(routes[0].value).toBeGreaterThanOrEqual(300);
+		// Labelled with the page's template, never its concrete IDs.
+		expect(routes[0]).toMatchObject({ route: "/library/albums/$albumId" });
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
 	});

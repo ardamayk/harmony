@@ -51,11 +51,6 @@ function sentryDebugIds(): Plugin {
 const config = defineConfig({
 	resolve: {
 		tsconfigPaths: true,
-		// React's profiling build runs <Profiler> callbacks in production too,
-		// so slow commits reach client metrics.
-		alias: [
-			{ find: /^react-dom\/client$/, replacement: "react-dom/profiling" },
-		],
 	},
 	build: {
 		chunkSizeWarningLimit: LAZY_HLS_CHUNK_SIZE_WARNING_LIMIT_KB,

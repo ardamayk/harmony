@@ -3124,6 +3124,15 @@ components:
               value:
                 type: number
                 minimum: 0
+              route:
+                type: string
+                maxLength: 96
+                pattern: "^[A-Za-z0-9/_${}.-]*$"
+                description: >-
+                  The page the client was on, such as
+                  /library/albums/$albumId, or for client.api.request the
+                  Music Server route, such as /api/v1/library/albums/{id}.
+                  Never a concrete ID.
     PlaybackPreferencesPatch:
       type: object
       description: Sparse form of PlaybackPreferences; absent fields are left unchanged.

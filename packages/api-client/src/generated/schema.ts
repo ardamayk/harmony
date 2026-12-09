@@ -1613,6 +1613,8 @@ export interface components {
                 /** @description Such as client.page.lcp or client.playback.start. */
                 name: string;
                 value: number;
+                /** @description The page the client was on, such as /library/albums/$albumId, or for client.api.request the Music Server route, such as /api/v1/library/albums/{id}. Never a concrete ID. */
+                route?: string;
             }[];
         };
         /** @description Sparse form of PlaybackPreferences; absent fields are left unchanged. */

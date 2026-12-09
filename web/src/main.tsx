@@ -1,16 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
-import { lazy, Profiler, StrictMode, Suspense } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { getServerConnection, isDesktopClient } from "./desktop/bridge";
 import { hasDesktopBridge } from "./desktop/desktop-api";
 import { getApiBaseUrl } from "./env";
-import {
-	recordReactCommit,
-	startClientMetrics,
-	trackRouteChanges,
-} from "./lib/client-metrics";
+import { startClientMetrics, trackRouteChanges } from "./lib/client-metrics";
 import { suppressEscapeFocusRing } from "./lib/escape-focus-ring";
 import {
 	createQueryPersister,
@@ -90,9 +86,7 @@ createRoot(rootElement).render(
 			}}
 		>
 			<div id="app">
-				<Profiler id="app" onRender={recordReactCommit}>
-					<RouterProvider router={router} />
-				</Profiler>
+				<RouterProvider router={router} />
 			</div>
 			{shouldRenderQueryDevtools ? (
 				<Suspense fallback={null}>

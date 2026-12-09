@@ -248,7 +248,8 @@ export const zClientMetrics = z.object({
     client: z.enum(['web', 'desktop']),
     metrics: z.array(z.object({
         name: z.string(),
-        value: z.number().gte(0)
+        value: z.number().gte(0),
+        route: z.string().max(96).regex(/^[A-Za-z0-9\/_${}.-]*$/).optional()
     })).max(32)
 });
 

@@ -1816,7 +1816,8 @@ mod tests {
             );
         }
 
-        let large: &'static [u8] = Box::leak(vec![0_u8; ARTWORK_MAX_BYTES + 1].into_boxed_slice());
+        static LARGE: [u8; ARTWORK_MAX_BYTES + 1] = [0; ARTWORK_MAX_BYTES + 1];
+        let large: &'static [u8] = &LARGE;
         fake.responses.lock().expect("lock").extend([
             response(200, ARTWORK, &[("content-type", "text/html")], b"<html>"),
             response(200, ARTWORK, &[], b"x"),

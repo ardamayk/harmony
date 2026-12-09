@@ -107,6 +107,12 @@ depends = ["server:build"]
 env = { SERVER_ADDR = "127.0.0.1:8099", LIGHTHOUSE_BASE_URL = "http://127.0.0.1:8099" }
 run = "./scripts/run-with-music-server.sh built pnpm --dir web run lighthouse"
 
+[tasks."web:cdp-check"]
+description = "Check the session cookie, memory after many page changes, layout work and memory while playing, over the Chrome DevTools Protocol (needs a library with real media: set DATABASE_PATH and MANAGED_STORAGE_PATH)"
+depends = ["server:build"]
+env = { SERVER_ADDR = "127.0.0.1:8098", CDP_BASE_URL = "http://127.0.0.1:8098" }
+run = "./scripts/run-with-music-server.sh built node web/scripts/cdp-check.ts"
+
 [tasks."perf:snapshot"]
 description = "Print CPU and memory of the built Music Server, idle and streaming (plus a running Desktop Client)"
 run = "node scripts/perf-snapshot.ts"

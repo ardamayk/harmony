@@ -366,12 +366,23 @@ pub fn distribution_bytes(name: &'static str, bytes: u64, attributes: &[(&'stati
     distribution(name, bytes as f64, Unit::Byte, attributes);
 }
 
-/// A number a client measured, labelled with which client it was.
-pub fn client_metric(name: &str, value: f64, is_duration: bool, client: &'static str) {
+/// A number a client measured, labelled with which client it was and, when
+/// it said, which page or API route.
+pub fn client_metric(
+    name: &str,
+    value: f64,
+    is_duration: bool,
+    client: &'static str,
+    route: Option<&str>,
+) {
     if Hub::current().client().is_none() {
         return;
     }
-    let metric = sentry::metrics::distribution(name.to_owned(), value).attribute("client", client);
+    let mut metric =
+        sentry::metrics::distribution(name.to_owned(), value).attribute("client", client);
+    if let Some(route) = route {
+        metric = metric.attribute("route", route.to_owned());
+    }
     if is_duration {
         metric.unit(Unit::Millisecond).capture();
     } else {

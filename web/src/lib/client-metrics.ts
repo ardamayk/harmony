@@ -1,7 +1,7 @@
 import { isDesktopClient } from "#/desktop/bridge";
 import { apiClient } from "#/lib/api";
 
-type Metric = { name: string; value: number };
+type Metric = { name: string; value: number; route?: string };
 
 const REPORT_INTERVAL_MS = 60_000;
 /** The Music Server's limit for one report. */
@@ -10,20 +10,68 @@ const MAX_METRICS_PER_REPORT = 32;
 const EVENT_DURATION_THRESHOLD_MS = 40;
 /** An album grid's covers must not crowd the other names out of a report. */
 const MAX_PER_NAME_PER_REPORT = 8;
-/** One frame at 60 Hz: a shorter React commit cannot hold a frame up. */
-const SLOW_COMMIT_MS = 16;
 /** Album covers and Artist photos, also through the Desktop core's proxy. */
 const IMAGE_PATH =
 	/\/api\/v1\/library\/(albums\/[^/]+\/cover|artists\/[^/]+\/photo)$/;
+/** A Music Server call, also through the Desktop core's proxy. */
+const API_PATH = /^(?:\/proxy)?(\/api\/v1\/.+)$/;
+/** Streams and long-lived event feeds have no duration worth timing; images have their own. */
+const UNTIMED_API =
+	/\/(stream|events|client-metrics|client-errors|cover|photo)$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 let pending: Metric[] = [];
 let isRefused = false;
+/** The page's route template, such as /library/albums/$albumId. */
+let currentPage: string | undefined;
+/** The first page, which the page-load metrics belong to. */
+let landingPage: string | undefined;
 
-export function recordClientMetric(name: string, value: number) {
+export function recordClientMetric(
+	name: string,
+	value: number,
+	route = currentPage,
+) {
 	if (isRefused) return;
 	let sameName = 0;
 	for (const metric of pending) if (metric.name === name) sameName += 1;
-	if (sameName < MAX_PER_NAME_PER_REPORT) pending.push({ name, value });
+	if (sameName < MAX_PER_NAME_PER_REPORT) {
+		pending.push(route ? { name, value, route } : { name, value });
+	}
+}
+
+/** A Music Server call's route and how long it took, as the client saw it. */
+export function apiRequestTiming(entry: {
+	name: string;
+	initiatorType: string;
+	startTime: number;
+	responseEnd: number;
+}): { route: string; duration: number } | undefined {
+	if (
+		entry.initiatorType !== "fetch" &&
+		entry.initiatorType !== "xmlhttprequest"
+	) {
+		return undefined;
+	}
+	let path: string;
+	try {
+		path = new URL(entry.name).pathname;
+	} catch {
+		return undefined;
+	}
+	const api = API_PATH.exec(path)?.[1];
+	if (!api || UNTIMED_API.test(api)) return undefined;
+	const route = api
+		.split("/")
+		.map((segment) => (isId(segment) ? "{id}" : segment))
+		.join("/");
+	return { route, duration: entry.responseEnd - entry.startTime };
+}
+
+/** A UUID or a long run of digits; the Music Server drops labels with either. */
+function isId(segment: string) {
+	if (UUID.test(segment)) return true;
+	return segment.length >= 8 && (segment.match(/\d/g)?.length ?? 0) >= 4;
 }
 
 /** How long a cover or photo took to arrive; nothing for other resources. */
@@ -45,19 +93,9 @@ export function imageLoadDuration(entry: {
 		: undefined;
 }
 
-/** A React `<Profiler>`'s onRender: only commits long enough to drop a frame. */
-export function recordReactCommit(
-	_id: string,
-	_phase: string,
-	actualDuration: number,
-) {
-	if (actualDuration >= SLOW_COMMIT_MS) {
-		recordClientMetric("client.react.commit", actualDuration);
-	}
-}
-
 type RouteEvent = { pathChanged: boolean };
 type RouteEvents = {
+	state: { matches: readonly { fullPath: string }[] };
 	subscribe(
 		type: "onBeforeNavigate" | "onResolved",
 		listener: (event: RouteEvent) => void,
@@ -74,6 +112,8 @@ export function trackRouteChanges(router: RouteEvents) {
 		if (event.pathChanged) started = performance.now();
 	});
 	router.subscribe("onResolved", (event) => {
+		currentPage = router.state.matches.at(-1)?.fullPath;
+		landingPage ??= currentPage;
 		if (started === undefined || !event.pathChanged) return;
 		const from = started;
 		started = undefined;
@@ -162,6 +202,9 @@ export function startClientMetrics() {
 			if (duration !== undefined) {
 				recordClientMetric("client.image.load", duration);
 			}
+			const api = apiRequestTiming(entry);
+			if (api)
+				recordClientMetric("client.api.request", api.duration, api.route);
 		}
 	});
 	observe(
@@ -182,11 +225,19 @@ export function startClientMetrics() {
 				| PerformanceNavigationTiming
 				| undefined;
 			if (navigation) {
-				recordClientMetric("client.page.ttfb", navigation.responseStart);
+				recordClientMetric(
+					"client.page.ttfb",
+					navigation.responseStart,
+					landingPage,
+				);
 			}
-			if (contentful > 0) recordClientMetric("client.page.fcp", contentful);
-			if (largestPaint > 0) recordClientMetric("client.page.lcp", largestPaint);
-			recordClientMetric("client.page.cls", layoutShift);
+			if (contentful > 0) {
+				recordClientMetric("client.page.fcp", contentful, landingPage);
+			}
+			if (largestPaint > 0) {
+				recordClientMetric("client.page.lcp", largestPaint, landingPage);
+			}
+			recordClientMetric("client.page.cls", layoutShift, landingPage);
 		}
 		if (interaction > 0) {
 			recordClientMetric("client.interaction.inp", interaction);

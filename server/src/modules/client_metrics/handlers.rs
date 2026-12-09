@@ -32,8 +32,8 @@ const KNOWN_METRICS: &[(&str, bool)] = &[
     ("client.playback.takeover", true),
     ("client.route.change", true),
     ("client.image.load", true),
-    ("client.react.commit", true),
     ("client.frame.long", true),
+    ("client.api.request", true),
 ];
 
 #[derive(Deserialize)]
@@ -47,6 +47,25 @@ struct ClientMetrics {
 struct ClientMetric {
     name: String,
     value: f64,
+    route: Option<String>,
+}
+
+/// A page or API route template; anything else, a concrete ID among them,
+/// is dropped so it cannot become a Sentry series of its own.
+fn route_label(route: Option<&str>) -> Option<&str> {
+    route.filter(|route| {
+        route.len() <= 96
+            && route.starts_with('/')
+            && route
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/_${}.-".contains(c))
+            && !route.split('/').any(looks_like_id)
+    })
+}
+
+/// A UUID or a long run of digits, which templates never have.
+fn looks_like_id(segment: &str) -> bool {
+    segment.len() >= 8 && segment.chars().filter(char::is_ascii_digit).count() >= 4
 }
 
 pub fn routes() -> Router<AppState> {
@@ -77,7 +96,8 @@ async fn report(Json(body): Json<ClientMetrics>) -> Result<StatusCode, ApiError>
             continue;
         };
         if metric.value.is_finite() && (0.0..=MAX_VALUE).contains(&metric.value) {
-            observability::client_metric(name, metric.value, *is_duration, client);
+            let route = route_label(metric.route.as_deref());
+            observability::client_metric(name, metric.value, *is_duration, client, route);
         }
     }
     Ok(StatusCode::NO_CONTENT)
@@ -266,5 +286,25 @@ mod tests {
         assert_eq!(client_label("web"), Some("web"));
         assert_eq!(client_label("desktop"), Some("desktop"));
         assert_eq!(client_label("anything else"), None);
+    }
+
+    #[test]
+    fn only_route_templates_are_labels() {
+        for route in [
+            "/library/albums/$albumId",
+            "/api/v1/library/albums/{id}/cover",
+            "/",
+        ] {
+            assert_eq!(route_label(Some(route)), Some(route));
+        }
+        for route in [
+            "/api/v1/library/albums/3f2a9c1e-7b4d-4e8a-9c2f-1a2b3c4d5e6f",
+            "/search?q=private",
+            "library",
+            &format!("/{}", "a".repeat(96)),
+        ] {
+            assert_eq!(route_label(Some(route)), None, "{route}");
+        }
+        assert_eq!(route_label(None), None);
     }
 }
